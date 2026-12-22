@@ -986,7 +986,8 @@ var fb={app:null,auth:null,db:null,config:null,connected:false,stateLoaded:false
   restoring:false,persistenceReady:null,
   mode:null,ctx:null,meta:null,migrating:false,migratingNow:false,
   cache:null,docJSON:{},knownDocs:{},lastAssembledJSON:"",
-  remotePending:false,readOnlyWarned:false,migrationError:"",saving:null};
+  remotePending:false,readOnlyWarned:false,migrationError:"",saving:null,
+  secRulesState:"unknown",secRulesProbing:false,secRulesLastProbe:0};
 
 var GROUPS = {
 "Peito":["Supino reto com barra","Supino inclinado com barra","Supino declinado com barra","Supino reto com halteres","Supino inclinado com halteres","Supino declinado com halteres","Crucifixo reto com halteres","Crucifixo inclinado com halteres","Crucifixo declinado com halteres","Fly no cabo (crossover)","Crossover de baixo para cima","Crossover de cima para baixo","Peck deck (voador)","Supino na máquina articulada","Supino inclinado na máquina","Flexão de braço tradicional","Flexão inclinada","Flexão declinada","Flexão diamante","Flexão com palmas (explosiva)","Pullover com halter","Pullover no cabo","Supino fechado para peito","Press de peito no cabo unilateral","Supino com pegada neutra (halteres)","Floor press com halteres","Supino guilhotina","Crucifixo no cabo unilateral","Dips (paralelas) para peito","Supino no Smith reto","Supino no Smith inclinado","Fly inclinado no cabo","Press convergente na máquina","Flexão arqueiro","Supino com elástico","Crucifixo invertido no cabo baixo","Press de peito em pé no cabo"],
@@ -3146,6 +3147,7 @@ function enterApp(user){
   ui.feedPhoto=null; ui.feedCaption=""; ui.feedFilter="todos";
   startSyncListener();
   renderApp();
+  if(typeof secAutoProbeRules==="function")secAutoProbeRules(true);
   toast(greeting()+", "+user.name.split(" ")[0]+"!");
 }
 
@@ -3160,6 +3162,7 @@ function navItems(){
 function renderApp(){
   if(typeof gifObserver!=="undefined"&&gifObserver)gifObserver.disconnect();
   if(!session){renderAuth();return;}
+  if(typeof secAutoProbeRules==="function")secAutoProbeRules(false);
   document.body.classList.add("has-session");
   document.body.setAttribute("data-period",period());
   autoCheckStudentNotices();
@@ -10674,6 +10677,7 @@ function secResetDataState(){
     feed:{},notifications:{},meta:null};
   fb.docJSON={}; fb.knownDocs={}; fb.lastAssembledJSON="";
   fb.remotePending=false; fb.readOnlyWarned=false; fb.migrationError="";
+  fb.secRulesState="unknown"; fb.secRulesProbing=false; fb.secRulesLastProbe=0;
 }
 function secCtxFromProfile(authUid,profile,meta){
   return {authUid:authUid,legacyId:profile.legacyId,role:profile.role,
@@ -11626,8 +11630,86 @@ function secChecklistToggle(key){
   try{window.localStorage.setItem("team-elite-sec-checklist",JSON.stringify(st));}catch(e){}
 }
 function secRulesVerified(){
+  /* Estado conferido nesta sessão manda; sem conferência ainda, vale a
+     última conferência guardada neste aparelho. */
+  if(fb.secRulesState==="active")return true;
+  if(fb.secRulesState==="inactive")return false;
   try{return window.localStorage.getItem("team-elite-sec-rules-ok")==="1";}
   catch(e){return false;}
+}
+function secSetRulesState(state){
+  fb.secRulesState=state;
+  try{
+    if(state==="active")window.localStorage.setItem("team-elite-sec-rules-ok","1");
+    else if(state==="inactive")window.localStorage.removeItem("team-elite-sec-rules-ok");
+  }catch(e){}
+}
+/* Passo 3 sem depender de toque: sonda o documento legado app/state.
+   Nas regras novas ele é "allow read, write: if false" para todo mundo,
+   então, com o professor logado, leitura negada por permissão = regras
+   novas ativas. Leitura aceita = regras antigas ainda valendo. Qualquer
+   outro erro (sem rede etc.) é inconclusivo: não vira pendência confirmada.
+   source:"server" evita resposta do cache local de antes da publicação. */
+function secProbeRules(manual){
+  if(fb.secRulesProbing)return;
+  if(!fb.db||!fb.auth||!fb.auth.currentUser||!session||
+     session.role!=="professor"||fb.mode!=="v2"){
+    if(manual){
+      ui.secProbeMsg="Não foi possível conferir agora. Entre como professor, com internet, e tente de novo.";
+      renderApp();
+    }
+    return;
+  }
+  fb.secRulesProbing=true;
+  fb.secRulesState="checking";
+  fb.secRulesLastProbe=Date.now();
+  ui.secProbeMsg=manual?"Testando…"
+    :"Conferindo automaticamente se as regras novas já estão ativas…";
+  if(manual)renderApp();
+  var done=function(state,msg){
+    fb.secRulesProbing=false;
+    secSetRulesState(state);
+    ui.secProbeMsg=msg;
+    if(session)renderApp();
+  };
+  try{
+    stateRef().get({source:"server"}).then(function(){
+      done("inactive",
+        "As regras novas ainda NÃO estão ativas: o documento antigo (app/state) "+
+        "ainda pode ser lido. Publique as regras do passo 3 e teste de novo.");
+    }).catch(function(e){
+      if(e&&e.code==="permission-denied"){
+        done("active",
+          "Proteção ativa: o banco recusou ler o documento antigo (app/state). "+
+          "Um aluno não consegue ler dados de outro aluno nem a parte fiscal.");
+      }else{
+        done("inconclusive",
+          "Não foi possível conferir agora se as regras novas estão ativas ("+
+          fbAuthError(e)+") Isso não quer dizer que falta o passo 3 — confira a "+
+          "internet e toque em conferir de novo.");
+      }
+    });
+  }catch(e){
+    done("inconclusive",
+      "Não foi possível conferir agora se as regras novas estão ativas. "+
+      "Isso não quer dizer que falta o passo 3 — confira a internet e toque "+
+      "em conferir de novo.");
+  }
+}
+function secAutoProbeRules(force){
+  if(!session||session.role!=="professor"||fb.mode!=="v2")return;
+  if(fb.secRulesProbing)return;
+  if(!fb.secOnlineListener){
+    fb.secOnlineListener=true;
+    window.addEventListener("online",function(){
+      if(fb.secRulesState==="inconclusive"||fb.secRulesState==="unknown")
+        secAutoProbeRules(true);
+    });
+  }
+  if(!force&&(fb.secRulesState==="active"||fb.secRulesState==="inactive"))return;
+  var now=Date.now();
+  if(fb.secRulesLastProbe&&now-fb.secRulesLastProbe<(force?5000:30000))return;
+  secProbeRules(false);
 }
 function secBannerHTML(){
   if(!session)return "";
@@ -11649,14 +11731,30 @@ function secBannerHTML(){
       'Você pode ver seus treinos normalmente; alterações voltam a salvar assim '+
       'que a atualização terminar. Seus dados estão seguros.</p></section>';
   }
-  if(fb.mode==="v2"&&session.role==="professor"&&!secRulesVerified()){
+  if(fb.mode==="v2"&&session.role==="professor"){
+    /* Conferindo, ainda sem conferir ou já conferido: sem banner. O app
+       confere sozinho ao entrar (secAutoProbeRules) e, se as regras novas
+       estiverem ativas, marca o passo 3 como feito e não volta a mostrar. */
+    if(secRulesVerified()||fb.secRulesState==="checking"||
+       fb.secRulesState==="unknown"||!fb.secRulesState)return "";
+    if(fb.secRulesState==="inconclusive"){
+      return '<section class="card stack" style="margin-bottom:14px">'+
+        '<h3>Não foi possível conferir a segurança</h3>'+
+        '<p class="muted small-text">Não deu para confirmar agora se as regras '+
+        'novas do Firebase estão ativas (pode ser a internet). Isso '+
+        '<strong>não</strong> quer dizer que falta o passo 3.</p>'+
+        '<button class="btn gold block" data-action="sec-probe">Conferir de novo</button>'+
+        '<button class="btn block" data-action="sec-open">Abrir passo a passo</button></section>';
+    }
+    /* inactive: a sondagem provou que as regras antigas ainda valem. */
     return '<section class="card stack" style="border-color:var(--gold,#c9a227);margin-bottom:14px">'+
       '<h3>Falta o passo 3 da segurança</h3>'+
       '<p class="muted small-text">Os dados já estão separados por aluno. Agora '+
       'publique as regras novas no console do Firebase para travar o acesso '+
       'de verdade — o passo a passo está em <strong>Mais &gt; Firebase, backup '+
-      'e segurança</strong>.</p>'+
-      '<button class="btn gold block" data-action="sec-open">Abrir passo a passo</button></section>';
+      'e segurança</strong>. Se já publicou, toque em conferir de novo.</p>'+
+      '<button class="btn gold block" data-action="sec-open">Abrir passo a passo</button>'+
+      '<button class="btn block" data-action="sec-probe">Já publiquei — conferir de novo</button></section>';
   }
   return "";
 }
@@ -11675,8 +11773,11 @@ function secStatusHTML(){
   'poderia ler ou mexer nos dados dos outros — inclusive a parte fiscal. '+
   'Com a ativação completa abaixo, cada aluno passa a ter o espaço dele, '+
   'o professor enxerga só os alunos dele, e o fiscal fica só na conta do '+
-  'professor. Até concluir, o formato antigo continua valendo — siga a '+
-  'ordem abaixo, sem inverter:</p>'+
+  'professor. '+(rulesOk
+    ?'<strong>Proteção ativa e conferida pelo app</strong> — o passo 3 abaixo '+
+     'está feito e o aviso não volta a aparecer.</p>'
+    :'Até concluir, o formato antigo continua valendo — siga a '+
+     'ordem abaixo, sem inverter:</p>')+
   '<ol style="padding-left:20px;margin:12px 0">'+
   step(1,"Publicar o app novo",
     "Suba o pacote inteiro (index.html + pasta assets) no endereço novo do app (GitHub Pages: alcancesoftwaresites-cell.github.io/team-elite-edlopes). Se um dia voltar para o Netlify, suba o ZIP inteiro no site teamedlopes.",
@@ -11695,8 +11796,12 @@ function secStatusHTML(){
     rulesOk,
     '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">'+
     '<button class="btn small" data-action="sec-copy-rules">Copiar regras novas</button>'+
-    '<button class="btn small" data-action="sec-probe">Testar se a proteção está ativa</button></div>'+
-    (ui.secProbeMsg?'<p class="muted small-text" style="margin-top:8px">'+esc(ui.secProbeMsg)+'</p>':""))+
+    '<button class="btn small" data-action="sec-probe">'+
+    (rulesOk?"Conferir de novo":"Testar se a proteção está ativa")+'</button></div>'+
+    ((ui.secProbeMsg||fb.secRulesState==="checking")
+      ?'<p class="muted small-text" style="margin-top:8px">'+
+       esc(ui.secProbeMsg||"Conferindo automaticamente se as regras novas já estão ativas…")+'</p>'
+      :""))+
   step(4,"Conferir com uma conta de aluno",
     "Entre com uma conta de aluno de teste e confira: ele vê só os treinos, presença e cobranças dele; o Fiscal não aparece. Depois volte para a tua conta e confira alunos, financeiro e fiscal.",
     !!st.conferiu,
@@ -11718,30 +11823,14 @@ function secStatusHTML(){
   return html;
 }
 function secHandleAction(a){
-  if(a==="sec-open"){ui.tab="mais";ui.maisView="backup";ui.scrollTop=true;renderApp();return;}
+  if(a==="sec-open"){ui.tab="mais";ui.maisView="backup";ui.scrollTop=true;renderApp();secAutoProbeRules(true);return;}
   if(a==="sec-backup-migrate"){
     secDownloadBackup();
     setTimeout(function(){secMigrate();},600);
     return;
   }
   if(a==="sec-copy-rules"){copyText(FIRESTORE_RULES,"Regras novas copiadas. Cole em Firestore Database > Regras e toque em Publicar.");return;}
-  if(a==="sec-probe"){
-    ui.secProbeMsg="Testando…";renderApp();
-    docRef("professorData/__teste-de-protecao__").get().then(function(){
-      ui.secProbeMsg="As regras novas ainda NÃO estão ativas: o banco ainda aceita leitura fora do dono. Publique as regras do passo 3 e teste de novo.";
-      try{window.localStorage.removeItem("team-elite-sec-rules-ok");}catch(e){}
-      renderApp();
-    }).catch(function(e){
-      if(e&&e.code==="permission-denied"){
-        ui.secProbeMsg="Proteção ativa: o banco recusou ler dados de outra conta. Um aluno não consegue ler dados de outro aluno nem a parte fiscal.";
-        try{window.localStorage.setItem("team-elite-sec-rules-ok","1");}catch(err){}
-      }else{
-        ui.secProbeMsg="Não consegui testar agora ("+fbAuthError(e)+") Confira a internet e tente de novo.";
-      }
-      renderApp();
-    });
-    return;
-  }
+  if(a==="sec-probe"){secProbeRules(true);return;}
   if(a.indexOf("sec-check-")===0){
     secChecklistToggle(a.slice("sec-check-".length));
     renderApp();return;
