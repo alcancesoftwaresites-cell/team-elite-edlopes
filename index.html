@@ -3609,9 +3609,6 @@ function renderAuth(){
   if(ui.authOk) body+='<div class="ok" style="margin-bottom:12px">'+esc(ui.authOk)+'</div>';
   if(ui.restorePending&&fb.auth&&fb.auth.currentUser)
     body+='<button class="btn primary block" style="margin-bottom:12px" data-action="retry-restore">Tentar entrar de novo (sem digitar a senha)</button>';
-  if(ui.pendingMigration&&fb.auth&&fb.auth.currentUser&&!ui.profClaimFailed)
-    body+='<button class="btn gold block" style="margin-bottom:6px" data-action="prof-claim">Sou o professor — entrar para migrar</button>'+
-    '<p class="muted small-text" style="margin-bottom:12px;text-align:center">Só para o professor concluir a atualização de segurança. Aluno: aguarde e toque em “Tentar entrar de novo”.</p>';
   if(isInAppBrowser())
     body+='<div class="ok" style="margin-bottom:12px">Você abriu o app dentro do WhatsApp/Instagram: nesse navegador o login pode sair ao atualizar a página. Toque nos <strong>três pontinhos ⋮</strong> ou em <strong>Compartilhar</strong>, escolha <strong>Abrir no navegador</strong> (Chrome no Android, Safari no iPhone) e instale o app na tela inicial para continuar conectado.</div>';
 
@@ -5890,6 +5887,7 @@ function treinoStudentListHTML(q){
       '<span class="feed-avatar" aria-hidden="true">'+esc(String(s.name||"?").trim().charAt(0).toUpperCase()||"?")+'</span>'+
       '<span class="grow"><strong>'+esc(s.name)+'</strong>'+
       '<span class="muted small-text">'+esc(s.email)+(s.goal?" \u00b7 "+esc(s.goal):"")+'</span></span>'+
+      (/^legacy-/.test(String(s.authUid||""))?'<span class="pill">cadastro sem login</span>':"")+
       (n?'<span class="pill gold">'+n+(n===1?" ficha":" fichas")+'</span>':'<span class="pill">Sem treino</span>')+
       '<span class="student-chevron" aria-hidden="true">\u203a</span></button>';
   }).join("")+'</div>';
@@ -5921,6 +5919,74 @@ function profFichaHTML(w,s){
   (s&&s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(s.whats,"Ol\u00e1, "+s.name.split(" ")[0]+"! Seu treino j\u00e1 est\u00e1 no app: "+w.title)+'">Avisar no WhatsApp</a>':"")+
   '<button class="btn danger small" data-action="workout-delete" data-id="'+w.id+'">Excluir ficha</button></div></section>';
 }
+/* Resgate de treinos: fichas cujo aluno não está na lista (cadastro
+   provisório apagado/juntado errado, id antigo) e cadastros provisórios
+   com fichas que a junção automática não reconheceu (apelido/e-mail
+   diferente). Nada aqui apaga: o professor entrega a ficha para o aluno
+   certo ou junta o cadastro provisório no definitivo. */
+function treinoRecoveryHTML(){
+  var known={};
+  DB.users.forEach(function(u){known[u.id]=true;});
+  var orphans=(DB.workouts||[]).filter(function(w){return !known[w.studentId];})
+    .map(function(w){return {kind:"workouts",rec:w};})
+    .concat((DB.sessions||[]).filter(function(w){return !known[w.studentId];})
+      .map(function(w){return {kind:"sessions",rec:w};}));
+  var provs=students().filter(function(u){
+    if(!/^legacy-/.test(String(u.authUid||"")))return false;
+    return ["workouts","sessions","presence","charges","contracts","assessments"]
+      .some(function(k){return (DB[k]||[]).some(function(x){return x.studentId===u.id;});});
+  });
+  if(!orphans.length&&!provs.length)return "";
+  var definitivos=students().filter(function(u){
+    return !/^legacy-/.test(String(u.authUid||""));})
+    .sort(function(a,b){return String(a.name).localeCompare(String(b.name),"pt-BR");});
+  function options(selId,suggestedId){
+    return '<select id="'+selId+'" aria-label="Aluno que vai receber">'+
+      definitivos.map(function(u){
+        return '<option value="'+u.id+'"'+
+          (suggestedId!=null&&u.id===suggestedId?" selected":"")+'>'+esc(u.name)+
+          (u.email?" · "+esc(u.email):"")+'</option>';}).join("")+'</select>';
+  }
+  function suggestedFor(prov){
+    /* sugestão (não junção automática): mesmo WhatsApp + primeiro nome
+       igual ou um começo do outro — Dani/Dani Brune, Jacque/Jacqueline.
+       O professor confere e toca em juntar. */
+    var digits=function(v){var d=String(v||"").replace(/\D/g,"");
+      return d.length>=10?d.slice(-11):"";};
+    var first=function(v){return foldName(v).split(" ")[0]||"";};
+    var wk=digits(prov.whats); if(!wk)return null;
+    var match=definitivos.filter(function(u){
+      if(digits(u.whats)!==wk)return false;
+      var a=first(prov.name),b=first(u.name);
+      if(!a||!b)return false;
+      if(a===b)return true;
+      var short=a.length<b.length?a:b,long=a.length<b.length?b:a;
+      return short.length>=3&&long.indexOf(short)===0;
+    });
+    return match.length===1?match[0].id:null;
+  }
+  var html='<section class="card stack" style="margin-top:14px;border:1px solid var(--gold,#c9a227)">'+
+    '<div><h3>Treinos encontrados para resgatar</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Estas fichas estão salvas no Firebase, mas ligadas a um cadastro provisório ou antigo — por isso o aluno aparecia sem treino. Entregue para o aluno certo: nada é apagado.</p></div>';
+  orphans.forEach(function(o){
+    var w=o.rec;
+    html+='<div class="list-row"><div class="grow"><strong>'+esc(w.title||"Treino")+'</strong>'+
+      '<span class="muted small-text"> · '+(w.exercises?w.exercises.length:0)+' exercícios'+
+      (w.created?' · montado em '+esc(fmtDate(w.created)):"")+'</span></div>'+
+      options("recover-target-"+o.kind+"-"+w.id)+
+      '<button class="btn gold small" data-action="recover-orphan-workout" data-kind="'+o.kind+'" data-id="'+w.id+'">Entregar</button></div>';
+  });
+  provs.forEach(function(u){
+    var n=(DB.workouts||[]).filter(function(w){return w.studentId===u.id;}).length+
+      (DB.sessions||[]).filter(function(w){return w.studentId===u.id;}).length;
+    html+='<div class="list-row"><div class="grow"><strong>'+esc(u.name)+'</strong>'+
+      '<span class="muted small-text"> · cadastro sem login'+(u.email?" · "+esc(u.email):"")+
+      (u.whats?" · "+esc(u.whats):"")+' · '+n+(n===1?" ficha":" fichas")+'</span></div>'+
+      options("merge-target-"+u.id,suggestedFor(u))+
+      '<button class="btn gold small" data-action="merge-student-into" data-id="'+u.id+'">Juntar neste aluno</button></div>';
+  });
+  return html+'</section>';
+}
 function viewWorkoutProf(){
   var list=students();
   var html=head("Treinos","Escolha o aluno e monte o treino dentro dele \u2014 fichas A, B, C e D s\u00f3 dele, sem misturar com os outros alunos.");
@@ -5937,7 +6003,8 @@ function viewWorkoutProf(){
     '<p class="muted small-text" style="margin-top:4px">Toque no aluno para ver e montar as fichas dele. As fichas dos outros alunos n\u00e3o aparecem aqui.</p></div>'+
     '<div class="row"><input id="treino-student-search" type="search" placeholder="Buscar aluno por nome, e-mail ou WhatsApp" value="'+esc(ui.treinoSearch||"")+'" aria-label="Buscar aluno" style="flex:1 1 210px;min-width:0">'+
     '<button class="btn primary" data-action="open-register-student">+ Cadastrar aluno</button></div>'+
-    '<div id="treino-students-list">'+treinoStudentListHTML(ui.treinoSearch||"")+'</div></section>';
+    '<div id="treino-students-list">'+treinoStudentListHTML(ui.treinoSearch||"")+'</div></section>'+
+    treinoRecoveryHTML();
   }
   /* aluno selecionado: tudo nesta tela \u00e9 dele */
   var d=ensureDraft();
@@ -10655,7 +10722,6 @@ document.addEventListener("click",function(ev){
     } else {ui.restorePending=false;renderAuth();}
     return;
   }
-  if(a==="prof-claim"){fbProfessorClaim();return;}
   if(a==="logout"){stopTimerInterval();simStopClock();tafSimStop();ui.sim=null;ui.tafSim=null;stopScanCamera();ui.scanPhotos={};ui.scanDraft=null;ui.scanDraftFor=null;ui.scanResultId=null;ui.scanEditId=null;
     if(typeof resetAssessmentDrafts==="function")resetAssessmentDrafts();ui.scanMode="corporal";stopSyncListener();session=null;ui.restorePending=false;ui.pendingMigration=false;ui.profClaimFailed=false;ui.tab="inicio";ui.maisView=null;ui.authTab="entrar";ui._touchedAuth=true;setAuthHash("entrar");if(fb.auth)fb.auth.signOut();if(typeof introForget==="function")introForget();renderAuth();toast("Sessão encerrada.");return;}
   if(a==="open-setup"){ui.setupError="";renderSetup();return;}
@@ -11362,6 +11428,40 @@ document.addEventListener("click",function(ev){
     closeModal();
     ui.tab="treino";ui.treinoStudentId=selSt.id;ui.profWorkoutTabId=null;
     ui.workoutPanel=null;ui.scrollTop=true;renderApp();return;
+  }
+  if(a==="recover-orphan-workout"){
+    if(!session||session.role!=="professor")return;
+    var kind=el.getAttribute("data-kind")==="sessions"?"sessions":"workouts";
+    var selEl=$("#recover-target-"+kind+"-"+idv);
+    var target=selEl?userById(Number(selEl.value)):null;
+    var rec=(DB[kind]||[]).filter(function(x){return String(x.id)===String(idv);})[0];
+    if(!target||!rec){toast("Escolha o aluno que vai receber a ficha.");return;}
+    rec.studentId=target.id;
+    notify(target.id,"Você tem treino novo!","O professor montou a ficha \u201c"+(rec.title||"Treino")+"\u201d para você.");
+    toast("Ficha \u201c"+(rec.title||"Treino")+"\u201d entregue para "+target.name+".");
+    renderApp();return;
+  }
+  if(a==="merge-student-into"){
+    if(!session||session.role!=="professor")return;
+    var prov=userById(idv);
+    var mSel=$("#merge-target-"+idv);
+    var canon=mSel?userById(Number(mSel.value)):null;
+    if(!prov||!canon||prov.id===canon.id){toast("Escolha o aluno definitivo.");return;}
+    askConfirm("Juntar cadastros",
+      "Juntar o cadastro provisório de "+prov.name+" em "+canon.name+"? Treinos, presença e históricos passam para "+canon.name+" e o cadastro provisório sai da lista. Nada é apagado.",
+      "Juntar",function(){
+        ["presence","workouts","sessions","bookings","charges","assessments","feedbacks","loads","meals","bodyScans","bodyScanRequests","postureAssessments","movementAssessments","inclinometerMeasurements","dailyChecklistItems","dailyChecklistLogs","coachQuestions","contracts","workoutLogs","workoutStarts","onlineSessions","tafResults","checkins","exerciseDone"]
+          .forEach(function(k){(DB[k]||[]).forEach(function(x){
+            if(x.studentId===prov.id)x.studentId=canon.id;});});
+        (DB.notifications||[]).forEach(function(x){if(x.userId===prov.id)x.userId=canon.id;});
+        (DB.feedPosts||[]).forEach(function(x){if(x.authorId===prov.id)x.authorId=canon.id;});
+        ["name","whats","goal","cpf","birthdate"].forEach(function(f){
+          if(!canon[f]&&prov[f])canon[f]=prov[f];});
+        DB.users=DB.users.filter(function(x){return x.id!==prov.id;});
+        toast("Cadastros juntados: treinos e histórico agora estão em "+canon.name+".");
+        renderApp();
+      });
+    return;
   }
   if(a==="treino-clear-student"){
     ui.treinoStudentId=null;ui.profWorkoutTabId=null;ui.workoutPanel=null;
@@ -15813,10 +15913,17 @@ function secProfileFromUser(u,usersByLegacy,prev){
   delete p.pass;
   return p;
 }
+function secNumId(v){
+  /* formato antigo gravava id como texto em alguns cadastros: "123" e 123
+     são o mesmo aluno — sem normalizar, a ficha ficava invisível (===). */
+  if(v==null||v==="")return v;
+  var n=Number(v);
+  return isNaN(n)?v:n;
+}
 function secUserFromProfile(p,authUid){
-  return {id:p.legacyId,authUid:authUid,role:p.role,name:p.name||"",
+  return {id:secNumId(p.legacyId),authUid:authUid,role:p.role,name:p.name||"",
     email:p.email||"",whats:p.whats||"",goal:p.goal||"",cpf:p.cpf||"",
-    birthdate:p.birthdate||"",teacherId:(p.teacherLegacyId==null?null:p.teacherLegacyId),
+    birthdate:p.birthdate||"",teacherId:(p.teacherLegacyId==null?null:secNumId(p.teacherLegacyId)),
     isAdm:!!p.isAdm,created:p.created||"",
     presencial:!!p.presencial,rankingOptOut:!!p.rankingOptOut,
     achSeen:Array.isArray(p.achSeen)?p.achSeen.slice():undefined};
@@ -15993,25 +16100,39 @@ function secMergeRecordArrays(local,remote,baseline,field){
   local=Array.isArray(local)?local:[];
   remote=Array.isArray(remote)?remote:[];
   baseline=Array.isArray(baseline)?baseline:[];
+  /* identidade = id do registro, sem o dono: a mesma ficha pode estar
+     sob o id provisório no servidor e já remapada para o aluno definitivo
+     aqui — contar dono+id duplicava ou descartava a ficha. */
+  function keyOf(r){return (!r||r.id==null)?null:String(r.id);}
+  function canonNoOwner(r){
+    var c=secClone(r); if(field)delete c[field]; return secCanon(c);
+  }
   var baseByKey={},remoteByKey={},localKeys={};
-  baseline.forEach(function(r){var k=secRecordKey(r,field);if(k)baseByKey[k]=r;});
-  remote.forEach(function(r){var k=secRecordKey(r,field);if(k)remoteByKey[k]=r;});
+  baseline.forEach(function(r){var k=keyOf(r);if(k)baseByKey[k]=r;});
+  remote.forEach(function(r){var k=keyOf(r);if(k)remoteByKey[k]=r;});
   var out=[];
   local.forEach(function(r){
-    var k=secRecordKey(r,field);
+    var k=keyOf(r);
     if(k){
       localKeys[k]=true;
-      /* apagado no servidor e sem edição local: a exclusão vale */
-      if(baseByKey[k]&&!remoteByKey[k]&&
-        secCanon(r)===secCanon(baseByKey[k]))return;
+      var base=baseByKey[k],rem=remoteByKey[k];
+      if(base&&!rem&&canonNoOwner(r)===canonNoOwner(base))return; /* apagado lá, intacto aqui */
+      if(base&&rem&&canonNoOwner(r)===canonNoOwner(base)&&
+        canonNoOwner(rem)!==canonNoOwner(base)){
+        /* editado lá (ex.: professor ajustou a ficha) e intacto aqui:
+           vale a versão do servidor, senão o aluno sobrescrevia a edição */
+        var copy=secClone(rem); copy[field]=r[field]; out.push(copy); return;
+      }
     }
     out.push(r);
   });
   remote.forEach(function(r){
-    var k=secRecordKey(r,field);
+    var k=keyOf(r);
     if(!k||localKeys[k])return;
-    /* já estava na baseline e não está no local: foi apagado aqui */
-    if(baseByKey[k])return;
+    var base=baseByKey[k];
+    /* já estava na baseline e não está no local: foi apagado aqui —
+       mas se foi editado lá depois, não perde a edição */
+    if(base&&canonNoOwner(r)===canonNoOwner(base))return;
     out.push(secClone(r));
   });
   return out;
@@ -16066,8 +16187,11 @@ function secAssemble(parts,ctx){
       var keys=[];
       var em=String(u.email||"").trim().toLowerCase();
       if(em)keys.push("email:"+em);
-      var wk=whatsKey(u.whats),nm=normName(u.name);
-      if(wk&&nm)keys.push("nomewhats:"+nm+"|"+wk);
+      /* WhatsApp+nome NÃO junta sozinho: são dados editáveis e podem ser
+         de outra pessoa (apelido parecido + número da vítima). Esses
+         casos aparecem no cartão de resgate da aba Treino para o
+         professor confirmar a junção manualmente. Automático, só
+         e-mail igual. */
       keys.forEach(function(k){
         if(byKey[k]==null)byKey[k]=u.id;
         else{
@@ -16089,12 +16213,22 @@ function secAssemble(parts,ctx){
       if(group.length<2)return;
       var definitive=group.filter(function(u){
         return !/^legacy-/.test(String(u.authUid||""));});
-      /* dois logins definitivos com o mesmo e-mail não se juntam */
-      if(definitive.length>1)return;
-      var canon=definitive[0]||group.slice().sort(function(a,b){
-        return a.id-b.id;})[0];
-      group.forEach(function(u){
-        if(u===canon)return;
+      /* Dois logins definitivos nunca se juntam entre si; mas o provisório
+         ainda entra no definitivo de mesmo e-mail (ou no único definitivo
+         do grupo) em vez de o grupo inteiro ficar sem junção e as fichas
+         presas no cadastro provisório. */
+      var provs=group.filter(function(u){
+        return /^legacy-/.test(String(u.authUid||""));});
+      if(!provs.length)return;
+      var fallbackCanon=definitive.length===1?definitive[0]
+        :(definitive.length?null:group.slice().sort(function(a,b){
+          return a.id-b.id;})[0]);
+      provs.forEach(function(u){
+        var em=String(u.email||"").trim().toLowerCase();
+        var canon=(em&&definitive.filter(function(v){
+          return String(v.email||"").trim().toLowerCase()===em;})[0])
+          ||fallbackCanon;
+        if(!canon||u===canon)return;
         /* professor diferente e conhecido dos dois lados: não junta */
         if(u.teacherId!=null&&canon.teacherId!=null&&
           u.teacherId!==canon.teacherId)return;
@@ -16170,7 +16304,15 @@ function secAssemble(parts,ctx){
       arr.forEach(function(rec){
         if(!rec||typeof rec!=="object")return;
         var copy=secClone(rec);
+        copy[field]=secNumId(copy[field]);
         if(remapOwner[copy[field]]!=null)copy[field]=remapOwner[copy[field]];
+        if(k==="workouts"||k==="sessions"){
+          /* ficha em formato antigo sem exercises/title derrubava a tela
+             e parecia "sem treino": normaliza em vez de esconder */
+          if(!Array.isArray(copy.exercises))copy.exercises=[];
+          if(!copy.title)copy.title="Treino";
+          if(!copy.freq)copy.freq=3;
+        }
         var key=secRecordKey(copy,field);
         if(key){
           if(seenRecord[k][key])return;
@@ -16518,18 +16660,35 @@ function secReadParts(ctx){
       if(res[5]&&res[5].exists)parts.userdata[ctx.authUid]=res[5].data();
     }
     if(ctx.role!=="professor"){
-      /* aluno: tenta também o documento provisório dele (presença
-         anotada antes de ele ter login), se as regras deixarem ler */
+      /* Aluno: além do documento provisório do próprio legacyId, busca
+         cadastros provisórios com o mesmo e-mail (professor montou o
+         treino no cadastro provisório e o aluno criou login com outro
+         id): sem isso ele entrava "sem treino" até o professor abrir o
+         app e consolidar. As regras permitem ler perfil/registros com
+         o próprio e-mail confirmado. */
       var own=parts.profiles[ctx.authUid];
+      var jobs2=[];
       if(own&&own.legacyId!=null){
         var lk="legacy-"+own.legacyId;
-        if(!parts.userdata[lk])
-          return docRef("userdata/"+lk).get().then(function(s){
-            if(s&&s.exists)parts.userdata[lk]=s.data();
-            return parts;
-          }).catch(function(){return parts;});
+        if(!parts.userdata[lk])jobs2.push(docRef("userdata/"+lk).get()
+          .then(function(s){if(s&&s.exists)parts.userdata[lk]=s.data();})
+          .catch(function(){}));
       }
-      return parts;
+      var ownEmail=own&&own.email?String(own.email).trim():"";
+      if(ownEmail)jobs2.push(fb.db.collection("users")
+        .where("email","==",ownEmail).get().then(function(snap){
+          var inner=[];
+          snap.forEach(function(d){
+            if(d.id===ctx.authUid)return;
+            parts.profiles[d.id]=d.data();
+            if(!parts.userdata[d.id])inner.push(docRef("userdata/"+d.id).get()
+              .then(function(s){if(s&&s.exists)parts.userdata[d.id]=s.data();})
+              .catch(function(){}));
+          });
+          return Promise.all(inner);
+        }).catch(function(){}));
+      if(!jobs2.length)return parts;
+      return Promise.all(jobs2).then(function(){return parts;});
     }
     /* Resgate: documento de registros que a consulta por professor não
        trouxe (teacherUid vazio/diferente, ou o provisório legacy-* de
@@ -16626,72 +16785,12 @@ function secClaimPlaceholder(user){
         });
     }).catch(function(){return false;});
 }
-function secRestValue(v){
-  if(!v||typeof v!=="object")return null;
-  if("stringValue" in v)return v.stringValue;
-  if("integerValue" in v)return Number(v.integerValue);
-  if("doubleValue" in v)return Number(v.doubleValue);
-  if("booleanValue" in v)return !!v.booleanValue;
-  if("timestampValue" in v)return v.timestampValue;
-  if("nullValue" in v)return null;
-  if(v.arrayValue)return (v.arrayValue.values||[]).map(secRestValue);
-  if(v.mapValue){
-    var out={},fields=v.mapValue.fields||{};
-    Object.keys(fields).forEach(function(k){out[k]=secRestValue(fields[k]);});
-    return out;
-  }
-  return null;
-}
-/* Conferência de papel na declaração do professor SEM baixar o documento
-   antigo inteiro: leitura mascarada do Firestore (REST, mask.fieldPaths)
-   traz só a lista de usuários legados — nada de treinos, cobranças,
-   presença ou fiscal. Só com papel de professor confirmado é que o
-   loadState lê o app/state completo para montar o modo legacy-prof.
-   Retorna "professor" | "notProfessor" | "unknown" | "missing". */
-function secLegacyClaimCheck(user){
-  if(!fb.config||!fb.config.projectId||!user.getIdToken)
-    return Promise.reject({code:"sec/sem-config"});
-  return user.getIdToken().then(function(token){
-    var url="https://firestore.googleapis.com/v1/projects/"+
-      encodeURIComponent(fb.config.projectId)+
-      "/databases/(default)/documents/app/state?mask.fieldPaths=db.users";
-    return fetch(url,{headers:{Authorization:"Bearer "+token}});
-  }).then(function(res){
-    if(res.status===404)return "missing";
-    if(res.status===403)throw {code:"permission-denied"};
-    if(!res.ok)throw {code:"sec/conferencia-"+res.status};
-    return res.json();
-  }).then(function(doc){
-    if(doc==="missing")return "missing";
-    var users=[];
-    try{
-      var dbField=doc&&doc.fields&&doc.fields.db;
-      var usersField=dbField&&dbField.mapValue&&dbField.mapValue.fields&&
-        dbField.mapValue.fields.users;
-      users=secRestValue(usersField)||[];
-    }catch(e){users=[];}
-    var email=String(user.email||"").trim().toLowerCase();
-    var rec=users.filter(function(u){
-      return u&&((u.authUid&&u.authUid===user.uid)||
-        String(u.email||"").trim().toLowerCase()===email);
-    })[0]||null;
-    users=null;
-    if(!rec)return "unknown";
-    return rec.role==="professor"?"professor":"notProfessor";
-  });
-}
 function loadState(user,opts){
-  /* Retorna o registro do usuário logado (ou null se não tem cadastro).
-     Decide o modo: v2 (separado) ou legacy-prof (professor principal
-     ainda não migrou). Antes da migração não existe app/meta nem perfil
-     novo (o app antigo só gravava app/state) e não há outra fonte que
-     identifique o professor: por isso o login comum NÃO lê o documento
-     antigo — aluno sem perfil novo só aguarda. O professor se declara
-     no botão "Sou o professor" (opts.professorClaim, e-mail confirmado)
-     e aí o registro legado dele é conferido: sendo professor, entra no
-     modo legacy-prof e vê o botão de migrar; não sendo, o estado é
-     descartado sem montar na tela e sem gravar nada. Conta já nomeada
-     no app/meta ou com perfil de professor não precisa se declarar. */
+  /* Formato separado (v2) é o único caminho: a migração foi concluída e
+     as regras restritivas publicadas em 2026-12-21, então o documento
+     antigo compartilhado não é mais lido nem gravado pelo app — nenhum
+     login baixa dados de outros alunos. Sem perfil próprio, só o resgate
+     do cadastro provisório pelo e-mail confirmado. */
   secResetDataState();
   var metaP=metaRef().get().then(function(s){
     return s.exists?s.data():null;
@@ -16705,8 +16804,7 @@ function loadState(user,opts){
     fb.hasProfessor=meta?!!meta.hasProfessor:fb.hasProfessor;
     fb.metaHasProf=fb.hasProfessor;
     fb.migrating=!!(meta&&meta.migrating);
-    var migrated=!!(meta&&meta.schema>=2&&!meta.migrating);
-    if(profile&&!(fb.migrating&&profile.role==="professor")){
+    if(profile){
       fb.mode="v2";
       fb.ctx=secCtxFromProfile(user.uid,profile,meta);
       return secReadParts(fb.ctx).then(function(parts){
@@ -16716,116 +16814,10 @@ function loadState(user,opts){
         return secRecordInDB(user.uid,user.email);
       });
     }
-    if(migrated&&!profile){
-      return secClaimPlaceholder(user).then(function(claimed){
-        if(claimed==="verify")return {pendingVerification:true};
-        if(!claimed)return null;
-        return loadState(user);
-      });
-    }
-    var confirmedProf=!!(meta&&meta.teacherUid===user.uid);
-    if(!profile&&!confirmedProf){
-      /* Sem perfil novo e sem ser o professor nomeado no app/meta, o
-         login comum aguarda a migração SEM ler o documento antigo —
-         aluno não baixa dado de ninguém. Era esse o beco original: a
-         trava antiga exigia o meta para o professor entrar, mas o meta
-         só é criado depois que ele entra, então ninguém migrava. A
-         saída é o professor se declarar (botão na tela de espera, com
-         e-mail confirmado); só então o registro legado é conferido
-         abaixo. Se o meta já nomeia outro professor, nem se declarando
-         esta conta lê o legado. O app antigo dos alunos continua
-         funcionando até as regras novas serem publicadas. */
-      if(meta&&meta.teacherUid&&meta.teacherUid!==user.uid)
-        return {pendingMigration:true};
-      if(!(opts&&opts.professorClaim))
-        return {pendingMigration:true};
-      if(!user.emailVerified){
-        if(!fb.verifySent){
-          fb.verifySent=true;
-          if(user.sendEmailVerification)user.sendEmailVerification().catch(function(){});
-        }
-        return {pendingVerification:true};
-      }
-    }
-    /* ainda no formato antigo (ou migração interrompida). Na declaração
-       do professor, primeiro a conferência mascarada de papel: conta
-       que não é professor nunca dispara a leitura completa abaixo. */
-    var claimCheck=(!profile&&!confirmedProf&&opts&&opts.professorClaim)
-      ?secLegacyClaimCheck(user):Promise.resolve("professor");
-    return claimCheck.then(function(verdict){
-      if(verdict==="notProfessor")
-        return {pendingMigration:true,notProfessor:true};
-      if(verdict==="unknown"){
-        return secClaimPlaceholder(user).then(function(claimed){
-          if(claimed==="verify")return {pendingVerification:true};
-          return claimed?loadState(user):null;
-        });
-      }
-      return stateRef().get().then(function(snap){
-      if(!snap.exists){
-        if(profile){
-          /* professor com perfil mas sem dados antigos: segue no v2 */
-          fb.mode="v2";
-          fb.ctx=secCtxFromProfile(user.uid,profile,meta);
-          return secReadParts(fb.ctx).then(function(parts){
-            if(!parts.profiles[user.uid])parts.profiles[user.uid]=profile;
-            secApplyParts(parts,fb.ctx);
-            fb.stateLoaded=true;
-            return secRecordInDB(user.uid,user.email);
-          });
-        }
-        return secClaimPlaceholder(user).then(function(claimed){
-          if(claimed==="verify")return {pendingVerification:true};
-          return claimed?loadState(user):null;
-        });
-      }
-      var data=snap.data()||{};
-      var full=normalizeDB(secClone(data.db||{}));
-      var rec=full.users.filter(function(u){
-        return (u.authUid&&u.authUid===user.uid)||
-          String(u.email||"").trim().toLowerCase()===
-            String(user.email||"").trim().toLowerCase();
-      })[0]||null;
-      if(!rec){
-        /* conta sem registro legado: só tenta resgatar perfil provisório
-           com e-mail já confirmado (sem confirmação, o resgate pediria
-           verificação até para quem nem tem cadastro) */
-        full=null; data=null;
-        if(user.emailVerified){
-          return secClaimPlaceholder(user).then(function(claimed){
-            if(claimed==="verify")return {pendingVerification:true};
-            return claimed?loadState(user):null;
-          });
-        }
-        return null;
-      }
-      if(!rec.authUid)rec.authUid=user.uid;
-      fb.legacyUid=data.uid||1;
-      if(rec.role==="professor"){
-        fb.mode="legacy-prof";
-        fb.ctx={authUid:user.uid,legacyId:rec.id,role:"professor",
-          isAdm:!!rec.isAdm,isMainTeacher:true};
-        DB=full;
-        uid=Math.max(maxRecordId()+1,data.uid||1);
-        fb.stateLoaded=true;
-        fb.lastJSON=secCanon(cleanDB());
-        fb.lastAssembledJSON=fb.lastJSON;
-        return DB.users.filter(function(u){return u.id===rec.id;})[0];
-      }
-      /* registro antigo que não é do professor: aguarda a migração.
-         O estado legado conferido aqui é descartado — não vira DB, não
-         aparece na tela e nada é gravado nesta conta. */
-      full=null; data=null; rec=null;
-      return {pendingMigration:true,notProfessor:true};
-      }).catch(function(e){
-        if(e&&e.code==="permission-denied")
-          throw {code:"sec/regras-antes-da-migracao"};
-        throw e;
-      });
-    }).catch(function(e){
-      if(e&&e.code==="permission-denied")
-        throw {code:"sec/regras-antes-da-migracao"};
-      throw e;
+    return secClaimPlaceholder(user).then(function(claimed){
+      if(claimed==="verify")return {pendingVerification:true};
+      if(!claimed)return null;
+      return loadState(user);
     });
   });
 }
@@ -16878,26 +16870,6 @@ function saveNow(force){
     }
     return Promise.resolve();
   }
-  if(fb.mode==="legacy-prof"){
-    var clean=cleanDB();
-    if(clean.bodyVision)clean.bodyVision.apiKey="";
-    var json=JSON.stringify(clean);
-    if(!force&&json===fb.lastJSON)return Promise.resolve();
-    var prev=fb.lastJSON; fb.lastJSON=json;
-    var me=DB.users.filter(function(u){return u.id===fb.ctx.legacyId;})[0]||{};
-    var jobs=[stateRef().set({db:clean,uid:uid,updatedAt:Date.now(),
-      updatedBy:session?session.email:""})];
-    jobs.push(metaRef().set({hasProfessor:true,teacherUid:fb.ctx.authUid,
-      teacherLegacyId:fb.ctx.legacyId,teacherName:me.name||"",
-      teacherWhats:me.whats||"",schema:1},{merge:true})
-      .catch(function(){}));
-    return Promise.all(jobs).then(function(){fb.saveWarned=false;})
-      .catch(function(e){
-        fb.lastJSON=prev;
-        if(!fb.saveWarned){fb.saveWarned=true;
-          toast("Não consegui salvar no Firebase: "+fbAuthError(e));}
-      });
-  }
   /* v2: grava só os documentos que mudaram, cada um no seu dono */
   if(fb.saving)return fb.saving.then(function(){return saveNow(force);});
   secMergeRemoteIntoDB();
@@ -16915,7 +16887,10 @@ function saveNow(force){
     fb.lastJSON=secCanon(cleanDB());
     return Promise.resolve();
   }
-  fb.saving=secWriteDocs(changed,deletes).then(function(){
+  fb.saving=secGuardFichas(changed,deletes).then(function(guarded){
+    changed=guarded.changed; deletes=guarded.deletes;
+    return secWriteDocs(changed,deletes);
+  }).then(function(){
     Object.keys(changed).forEach(function(path){
       fb.docJSON[path]=JSON.stringify(secTrimDocData(path,changed[path]));
       fb.knownDocs[path]=changed[path];
@@ -16936,6 +16911,71 @@ function saveNow(force){
       toast("Não consegui salvar no Firebase: "+fbAuthError(e));}
   });
   return fb.saving;
+}
+/* Trava final antes de gravar: relê no servidor cada documento de aluno
+   que vai ser sobrescrito ou apagado e garante que nenhuma ficha/sessão
+   que está lá some por gravação a partir de cópia velha (ex.: aluno
+   salvando presença com a tela aberta de antes de o professor montar o
+   treino). Ficha que chegou depois da última leitura volta para o
+   documento; exclusão de documento com ficha que não está em nenhum
+   documento novo é cancelada (fica para o resgate na aba Treino). */
+function secGuardFichas(changed,deletes){
+  var paths=Object.keys(changed).filter(function(path){
+    return path.indexOf("userdata/")===0;});
+  var delPaths=(deletes||[]).filter(function(path){
+    return path.indexOf("userdata/")===0;});
+  if(!paths.length&&!delPaths.length)
+    return Promise.resolve({changed:changed,deletes:deletes});
+  var idsInChanged={};
+  Object.keys(changed).forEach(function(path){
+    var rec=changed[path]&&changed[path].records;
+    if(!rec)return;
+    ["workouts","sessions"].forEach(function(k){
+      (rec[k]||[]).forEach(function(r){if(r&&r.id!=null)idsInChanged[k+"|"+r.id]=true;});
+    });
+  });
+  (DB.workouts||[]).forEach(function(r){if(r&&r.id!=null)idsInChanged["workouts|"+r.id]=true;});
+  (DB.sessions||[]).forEach(function(r){if(r&&r.id!=null)idsInChanged["sessions|"+r.id]=true;});
+  var jobs=paths.map(function(path){
+    return docRef(path).get().then(function(snap){
+      if(!snap.exists)return;
+      var server=snap.data()||{}, base=fb.knownDocs[path]||{};
+      ["workouts","sessions"].forEach(function(k){
+        var local=(changed[path].records&&changed[path].records[k])||[];
+        var remote=(server.records&&server.records[k])||[];
+        var baseline=(base.records&&base.records[k])||[];
+        if(!remote.length)return;
+        var merged=secMergeRecordArrays(local,remote,baseline,"studentId");
+        if(changed[path].records)changed[path].records[k]=merged;
+        /* ficha resgatada também volta para a tela de quem está salvando */
+        var have={};
+        (DB[k]||[]).forEach(function(r){if(r&&r.id!=null)have[String(r.id)]=true;});
+        merged.forEach(function(r){
+          if(r&&r.id!=null&&!have[String(r.id)])DB[k].push(secClone(r));
+        });
+      });
+    }).catch(function(){});
+  });
+  delPaths.forEach(function(path){
+    jobs.push(docRef(path).get().then(function(snap){
+      if(!snap.exists)return;
+      var server=snap.data()||{};
+      var lost=[];
+      ["workouts","sessions"].forEach(function(k){
+        ((server.records&&server.records[k])||[]).forEach(function(r){
+          if(r&&r.id!=null&&!idsInChanged[k+"|"+r.id])lost.push(r);
+        });
+      });
+      if(lost.length){
+        deletes=deletes.filter(function(x){return x!==path;});
+        /* mantém o documento conhecido para o resgate enxergar as fichas */
+        fb.knownDocs[path]=server;
+        secCacheSet(path,server);
+      }
+    }).catch(function(){}));
+  });
+  return Promise.all(jobs).then(function(){
+    return {changed:changed,deletes:deletes};});
 }
 function secCacheSet(path,data){
   var p=String(path).split("/"),col=p[0],id=p.slice(1).join("/");
@@ -17000,28 +17040,6 @@ function startSyncListener(){
         session=null;
         fbEnterFromAuth(fb.auth.currentUser);
       }
-    });
-    return;
-  }
-  if(fb.mode==="legacy-prof"){
-    watch(stateRef(),function(snap){
-      if(!snap.exists||!session)return;
-      var data=snap.data()||{};
-      var incoming=normalizeDB(secClone(data.db||{}));
-      if(secCanon(incoming)===secCanon(cleanDB())){
-        fb.lastJSON=secCanon(cleanDB());return;
-      }
-      if(secCanon(cleanDB())!==fb.lastAssembledJSON)return;
-      fb.applyingRemote=true;
-      DB=incoming;
-      uid=Math.max(uid,maxRecordId()+1,data.uid||1);
-      fb.lastJSON=secCanon(cleanDB());
-      fb.lastAssembledJSON=fb.lastJSON;
-      var me=DB.users.filter(function(u){return u.id===fb.ctx.legacyId;})[0];
-      if(me)session=me;
-      var ae=document.activeElement,typing=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
-      if(!typing&&!$("#modal-root").innerHTML)renderApp();
-      fb.applyingRemote=false;
     });
     return;
   }
@@ -17269,160 +17287,6 @@ function fbLogin(email,pass){
       ui.authError=fbAuthError(e); renderAuth();
     });
 }
-function fbProfessorClaim(){
-  /* Botão "Sou o professor" na tela de espera da migração: só aqui, com
-     a conta logada e e-mail confirmado, o registro legado é conferido.
-     Sendo o professor, entra e vê o botão de migrar; não sendo, volta
-     para a espera sem ver dado nenhum e o botão some nesta sessão. */
-  if(!fb.auth||!fb.auth.currentUser||session)return;
-  var user=fb.auth.currentUser;
-  ui.authError=""; fb.restoring=true; renderRestoring();
-  loadState(user,{professorClaim:true}).then(function(rec){
-    fb.restoring=false;
-    if(rec&&rec.pendingMigration){
-      ui.restorePending=true; ui.pendingMigration=true;
-      if(rec.notProfessor){
-        ui.profClaimFailed=true;
-        ui.authError="Essa conta não é a do professor, então ela continua aguardando a atualização de segurança. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
-      }else{
-        ui.authError="O professor está atualizando a segurança do app. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
-      }
-      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
-    }
-    if(rec&&rec.pendingVerification){
-      ui.restorePending=true; ui.pendingMigration=true;
-      ui.authError="Para liberar a entrada do professor, confirme o e-mail primeiro: enviamos um link de confirmação para "+(user.email||"seu e-mail")+". Toque no link, volte aqui e toque em “Sou o professor” de novo.";
-      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
-    }
-    if(!rec){
-      ui.profClaimFailed=true; ui.restorePending=false; ui.pendingMigration=false;
-      fb.auth.signOut();
-      ui.authError="Essa conta não tem cadastro de professor no app. Entre com o e-mail e a senha do professor.";
-      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
-    }
-    ui.restorePending=false; ui.pendingMigration=false;
-    enterApp(rec);
-  }).catch(function(e){
-    fb.restoring=false; ui.restorePending=true; ui.pendingMigration=true;
-    ui.authError=fbAuthError(e);
-    ui.authTab="entrar"; ui._touchedAuth=true; renderAuth();
-  });
-}
-function fbSignUp(data){
-  fb.authFlow=true;
-  var cred=null;
-  ensureLocalPersistence()
-    .then(function(){return fb.auth.createUserWithEmailAndPassword(data.email,data.pass);})
-    .then(function(c){cred=c;return refreshMeta();})
-    .then(function(){
-      var meta=fb.meta;
-      if(data.role==="professor"&&meta&&meta.hasProfessor)
-        throw {code:"app/ja-tem-professor"};
-      secResetDataState();
-      DB=secEmptyDB();
-      DB.plans=[
-        {id:id(),name:"Plano 2x por semana",freq:2,price:0},
-        {id:id(),name:"Plano 3x por semana",freq:3,price:0},
-        {id:id(),name:"Plano 4x por semana",freq:4,price:0},
-        {id:id(),name:"Plano 5x por semana",freq:5,price:0},
-        {id:id(),name:"Plano 6x por semana",freq:6,price:0}
-      ];
-      var nu=createUser({
-        role:data.role,name:data.name,email:data.email,whats:data.whats,
-        goal:data.goal,birthdate:data.birthdate,cpf:data.cpf||"",
-        isAdm:!!data.isAdm,
-        teacherId:data.role==="aluno"&&meta?meta.teacherLegacyId:null
-      });
-      nu.authUid=cred.user.uid;
-      if(nu.role==="aluno"&&meta&&meta.teacherUid&&meta.teacherLegacyId!=null)
-        DB.users.push({id:meta.teacherLegacyId,authUid:meta.teacherUid,
-          role:"professor",name:meta.teacherName||"Professor",email:"",
-          whats:meta.teacherWhats||"",goal:"",cpf:"",birthdate:"",
-          teacherId:null,isAdm:true,created:""});
-      fb.mode="v2";
-      fb.ctx={authUid:cred.user.uid,legacyId:nu.id,role:nu.role,
-        isAdm:!!nu.isAdm,
-        isMainTeacher:nu.role==="professor"&&!(meta&&meta.teacherUid)};
-      fb.meta=meta;
-      fb.stateLoaded=true;
-      var docs=secSplit(cleanDB(),fb.ctx,{});
-      if(nu.role==="professor"){
-        /* primeiro o perfil + meta (as regras conferem o papel a partir
-           do perfil), depois o restante */
-        var stage1={},rest={};
-        Object.keys(docs).forEach(function(path){
-          if(path==="users/"+cred.user.uid||path==="app/meta")stage1[path]=docs[path];
-          else rest[path]=docs[path];
-        });
-        return secWriteDocs(stage1,[])
-          .then(function(){return secWriteDocs(rest,[]);})
-          .then(function(){return nu;});
-      }
-      return secWriteDocs(docs,[]).then(function(){
-        /* aluno novo entra já vendo catálogo/feed que já existirem */
-        return loadState(cred.user).then(function(rec){
-          return rec||nu;
-        }).catch(function(){return nu;});
-      });
-    })
-    .then(function(nu){
-      fb.authFlow=false;
-      enterApp(nu);
-    })
-    .catch(function(e){
-      fb.authFlow=false;
-      var msg=e&&e.code==="app/ja-tem-professor"
-        ?"Já existe um professor cadastrado neste app. Entre com o seu login."
-        :fbAuthError(e);
-      var done=function(){ui.authError=msg;renderAuth();};
-      if(cred&&cred.user){
-        cred.user.delete().then(done).catch(function(){
-          fb.auth.signOut().then(done).catch(done);
-        });
-      } else done();
-    });
-}
-function fbRegisterStudent(data){
-  if(DB.users.some(function(u){return u.email.toLowerCase()===data.email.toLowerCase();})){
-    toast("Já existe uma conta com esse e-mail."); return;
-  }
-  var app2=null;
-  try{app2=firebase.app("cadastro-aluno");}
-  catch(e){app2=firebase.initializeApp(fb.config,"cadastro-aluno");}
-  var auth2=app2.auth();
-  /* App secundário sem persistência: cadastrar aluno não grava nem apaga
-     sessão nenhuma neste aparelho, então não mexe no login de ninguém. */
-  auth2.setPersistence(firebase.auth.Auth.Persistence.NONE)
-    .catch(function(){})
-    .then(function(){return auth2.createUserWithEmailAndPassword(data.email,data.pass);})
-    .then(function(cred){
-      var newUid=cred&&cred.user?cred.user.uid:null;
-      return auth2.signOut().then(function(){return newUid;});
-    })
-    .then(function(newUid){
-      var ns=createUser({role:"aluno",name:data.name,email:data.email,whats:data.whats,
-        goal:data.goal,birthdate:data.birthdate,cpf:data.cpf||"",teacherId:session.id});
-      if(newUid)ns.authUid=newUid;
-      closeModal(); saveNow(true); renderApp();
-      toast("Aluno "+ns.name+" cadastrado. Ele já pode entrar com e-mail e senha.");
-    })
-    .catch(function(e){toast(fbAuthError(e));});
-}
-function fbForgot(email){
-  fb.auth.sendPasswordResetEmail(email).then(function(){
-    ui.authError="";
-    ui.authOk="Se esse e-mail estiver cadastrado, o Firebase enviou um link para criar uma nova senha. Confira a caixa de entrada e o spam.";
-    renderAuth();
-  }).catch(function(e){
-    if(e&&e.code==="auth/user-not-found"){
-      ui.authError="";
-      ui.authOk="Se esse e-mail estiver cadastrado, o Firebase enviou um link para criar uma nova senha. Confira a caixa de entrada e o spam.";
-      renderAuth(); return;
-    }
-    ui.authError=fbAuthError(e); renderAuth();
-  });
-}
-/* ---------- tela de segurança / ativação guiada ---------- */
 function secChecklistState(){
   try{return JSON.parse(window.localStorage.getItem("team-elite-sec-checklist")||"{}");}
   catch(e){return {};}
