@@ -214,6 +214,14 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
 .auto-switch span{position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#cbd5e1;transition:transform .2s,background .2s}
 .auto-switch.on{background:linear-gradient(180deg,var(--gold2),var(--gold));border-color:transparent}
 .auto-switch.on span{transform:translateX(23px);background:#241703}
+.eng-checkin{width:100%;padding:16px;font-size:1.08rem}
+.eng-medals{display:flex;flex-wrap:wrap;gap:8px}
+.eng-medal{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(224,170,78,.6);background:rgba(224,170,78,.10);color:var(--gold2);font-weight:700;font-size:.86rem}
+.eng-rank{display:grid;gap:6px}
+.eng-rank-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}
+.eng-rank-row.me{border-color:rgba(224,170,78,.7);background:rgba(224,170,78,.10)}
+.eng-pos{font-weight:900;color:var(--gold2);min-width:34px}
+.ex-done-btn.done{background:linear-gradient(180deg,#22c55e,#15803d);color:#fff;border-color:transparent}
 .auto-msg{border:1px solid var(--line);background:#0b0f19;border-radius:12px;padding:12px 14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{border:1px dashed rgba(255,255,255,.22);border-radius:16px;padding:22px;text-align:center;color:var(--muted)}
 .empty strong{color:var(--text);display:block;font-size:1.05rem;margin-bottom:4px}
@@ -1303,6 +1311,8 @@ var DB={
   charges:[], assessments:[], notifications:[], feedbacks:[], resets:[], loads:[],
   meals:[], bodyScans:[], workoutLogs:[], workoutStarts:[], onlineSessions:[], feedPosts:[], tafResults:[],
   simResults:[], simSeen:[], pushTokens:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
+  checkins:[], exerciseDone:[],
+  engagement:{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""},
   automations:{settings:{},sent:{},studentNotices:{},profNotices:{}},
   fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],checklist:{},declaracaoChecklist:{}}
 };
@@ -1590,7 +1600,8 @@ var ICONS={
   instalar:'<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 7v7m0 0 3-3m-3 3-3-3"/><path d="M10.5 18.5h3"/></svg>',
   alunos:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.2 3-4.8 6-4.8s5.2 1.6 6 4.8"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.5c1.7.6 2.8 2 3.2 4.5"/></svg>',
   automacoes:'<svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>',
-  fiscal:'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>'
+  fiscal:'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
+  engajamento:'<svg viewBox="0 0 24 24"><path d="M12 2.5c.8 3.2-2.2 4.6-2.2 7.3a3.7 3.7 0 0 0 7.4 0c0-1.4-.5-2.4-1.4-3.9 1.7 1.2 2.7 3 2.7 5.4a6.5 6.5 0 0 1-13 0C5.5 7 10.6 5.6 12 2.5Z"/></svg>'
 };
 </script>
 <script>
@@ -3598,6 +3609,8 @@ function renderApp(){
   document.body.setAttribute("data-period",period());
   autoCheckStudentNotices();
   autoCheckProfessorNotices();
+  if(session.role==="professor")engRefreshRanking();
+  else if(ui._engAchFor!==session.id){ui._engAchFor=session.id;engCheckAchievements();}
   pushAutoRefresh();
   autoMarkOpenedWorkouts();
   var content="";
@@ -3754,6 +3767,7 @@ function viewHome(){
       stat(money(receivable),"A receber")+stat(money(overdue),"Vencido")+
     '</div>'+
     fiscalHomeCardHTML()+
+    engProfHomeHTML()+
     autoHomeRadarHTML()+
     (autoFila.length?'<section class="card" style="margin-top:14px"><div class="row"><span class="pill gold">Automações</span><div class="grow"><strong>'+autoFila.length+(autoFila.length===1?' mensagem para enviar hoje':' mensagens para enviar hoje')+'</strong><div class="muted small-text">Cobrança, falta, treino e aniversário com a mensagem pronta para o WhatsApp.</div></div><button class="btn gold small" data-action="mais-automacoes">Abrir automações</button></div></section>':"")+
     '<div class="cards cols2" style="margin-top:14px">'+
@@ -3815,6 +3829,7 @@ function viewHome(){
     stat(st.makeupsLeft,"Reposições restantes")+stat(myWorkouts.length+mySessions.length,"Treinos montados para você")+
   '</div>'+
   autoStudentMotivationHTML()+
+  engStudentHomeHTML()+
   '<div class="cards cols2" style="margin-top:14px">'+
     '<section class="card"><h3 style="margin-bottom:10px">Próxima aula</h3>'+
       (next?'<p><strong>'+fmtDateTime(next.when)+'</strong></p><p class="muted small-text" style="margin-top:4px">Para desmarcar, use a aba Agenda com até 3h de antecedência.</p>'
@@ -3864,13 +3879,16 @@ function viewPresenceProf(){
     return '<section class="card"><div class="row"><div class="grow"><button class="student-name-btn" data-action="open-student" data-id="'+s.id+'" aria-label="Abrir '+esc(s.name)+'"><h3>'+esc(s.name)+' ›</h3></button>'+
       '<div class="muted small-text">'+esc(s.email)+(s.goal?" · "+esc(s.goal):"")+'</div></div>'+
       '<span class="pill gold">'+st.month+' aulas no mês</span><span class="pill">'+st.total+' no total</span>'+
-      '<span class="pill red">'+st.absences+' faltas</span><span class="pill green">'+st.makeupsLeft+' reposições</span></div>'+
+      '<span class="pill red">'+st.absences+' faltas</span><span class="pill green">'+st.makeupsLeft+' reposições</span>'+
+      (s.presencial?'<span class="pill gold">Presencial</span>':"")+
+      (engCheckedInToday(s.id)?'<span class="pill green">Check-in hoje ✓</span>':"")+'</div>'+
       '<div class="row" style="margin-top:14px">'+
       '<button class="btn primary small" data-action="presence-add" data-id="'+s.id+'">+ Presença</button>'+
       '<button class="btn small" data-action="presence-absence" data-id="'+s.id+'">Falta</button>'+
       '<button class="btn small" data-action="presence-makeup" data-id="'+s.id+'">Reposição</button>'+
       '<button class="btn small" data-action="presence-undo" data-id="'+s.id+'">− Corrigir</button>'+
       (s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(s.whats,"Olá, "+s.name.split(" ")[0]+"! Aqui é o professor Edlopes, do Team Elite.")+'">WhatsApp</a>':"")+
+      '<button class="btn small" data-action="eng-presencial-toggle" data-id="'+s.id+'" aria-pressed="'+(!!s.presencial)+'">'+(s.presencial?"Presencial: sim":"Marcar como presencial")+'</button>'+
       '<button class="btn gold small" data-action="open-student" data-id="'+s.id+'">Abrir aluno</button>'+
       '<button class="btn danger small" data-action="student-delete" data-id="'+s.id+'">Apagar aluno</button>'+
       '</div></section>';
@@ -5994,7 +6012,7 @@ function viewWorkoutStudent(){
     if(aberto)ui.startedWorkoutId=aberto.workoutId;
   }
   var mine=sortStudentWorkouts(DB.workouts.filter(function(w){return w.studentId===session.id;}));
-  var html=head("Meu treino","Toque em Treino A, B, C ou D para ver só aquela ficha. Só aparecem as fichas montadas para você pelo professor.");
+  var html=head("Meu treino","Toque em Treino A, B, C ou D para ver só aquela ficha. Só aparecem as fichas montadas para você pelo professor.")+engCheckinBannerHTML();
   if(!mine.length){
     html+='<div class="empty"><strong>Nenhum treino montado ainda</strong>Quando o professor salvar sua ficha, ela aparece aqui e você recebe a notificação.</div>';
   } else {
@@ -6023,6 +6041,7 @@ function viewWorkoutStudent(){
     (w.note?'<p class="muted small-text" style="margin-top:5px">'+esc(w.note)+'</p>':"")+'</div>'+
     (started?'<span class="pill red">Treino em andamento</span>'
       :(next&&next.workout.id===w.id?'<span class="pill gold">Próximo treino</span>':""))+'</div>'+
+    engWorkoutProgressHTML(w)+
     '<div class="list-rows" style="margin-top:14px">'+w.exercises.map(function(ex,i){
       var key=w.id+"-"+i, embed=youtubeEmbed(ex.video);
       var exGif=gifResolve(ex.name,{group:ex.group,category:"musculacao",gifId:ex.gifId,gifName:ex.gifName,off:ex.gifOff});
@@ -6042,6 +6061,7 @@ function viewWorkoutStudent(){
       '<label style="width:104px">Minha carga<input id="load-'+key+'" placeholder="kg" inputmode="decimal" value="'+esc(loadVal)+'"></label>'+
       '<label style="width:96px">Reps feitas<input id="reps-'+key+'" placeholder="reps" inputmode="numeric" value="'+esc(repsVal)+'"></label>'+
       '<button class="btn small" data-action="save-load" data-ex="'+esc(ex.name)+'" data-key="'+key+'" data-sets="'+esc(ex.sets)+'">Salvar carga</button>'+
+      engExerciseDoneBtnHTML(w,i,ex)+
       (embed?'<button class="btn gold small" data-action="toggle-video" data-key="'+key+'">'+(exGif?"Ver vídeo no YouTube (reserva)":"Ver vídeo")+'</button>':"")+
       (embed&&ui.videoOpen[key]?'<iframe class="video-frame" src="'+embed+'" title="Vídeo de '+esc(ex.name)+'" allowfullscreen loading="lazy"></iframe>':"")+
       '</div>';
@@ -7582,6 +7602,91 @@ document.addEventListener("click",function(ev){
     copyText(txtRisco,"Relatórios dos alunos em risco copiados.");
     return;
   }
+  if(a==="eng-checkin"){
+    if(!session||session.role!=="aluno")return;
+    if(engCheckedInToday(session.id)){toast("Check-in de hoje já feito. Bora treinar!");return;}
+    var ckDay=autoLocalISO(new Date());
+    engArr("checkins").push({id:id(),studentId:session.id,day:ckDay,
+      date:new Date().toISOString(),presencial:!!session.presencial});
+    var jaPresente=DB.presence.some(function(pp){
+      return pp.studentId===session.id&&pp.status==="presente"&&
+        autoLocalISO(new Date(pp.date))===ckDay;});
+    if(!jaPresente)DB.presence.push({id:id(),studentId:session.id,
+      date:new Date().toISOString(),status:"presente",makeup:false,viaCheckin:true});
+    teachers().forEach(function(t){
+      notify(t.id,"Check-in: "+session.name,
+        session.name.split(" ")[0]+" fez check-in hoje"+(session.presencial?" (aluno presencial)":"")+" e vai treinar pelo app. +10 pontos para ele(a).");
+    });
+    toast("Check-in feito! +10 pontos. Presença de hoje registrada.");
+    engCheckAchievements();
+    if(el.getAttribute("data-go")==="treino"){ui.tab="treino";ui.maisView=null;ui.scrollTop=true;}
+    renderApp();return;
+  }
+  if(a==="eng-exercise-done"){
+    if(!session||session.role!=="aluno")return;
+    captureWorkoutInputs();
+    var exDay=autoLocalISO(new Date()), exWid=Number(el.getAttribute("data-workout")),
+        exIdx=Number(el.getAttribute("data-i"));
+    var arr=engArr("exerciseDone");
+    var pos=-1;
+    arr.forEach(function(x,ix){
+      if(x.studentId===session.id&&x.workoutId===exWid&&x.exerciseIndex===exIdx&&x.day===exDay)pos=ix;});
+    if(pos>=0){arr.splice(pos,1);toast("Exercício desmarcado.");}
+    else{
+      arr.push({id:id(),studentId:session.id,workoutId:exWid,exerciseIndex:exIdx,
+        exercise:el.getAttribute("data-ex")||"",day:exDay,date:new Date().toISOString()});
+      if(arr.length>2000)DB.exerciseDone=arr.slice(-2000);
+      toast("Exercício feito! +2 pontos.");
+    }
+    renderApp();return;
+  }
+  if(a==="eng-ranking-optout"){
+    if(!session||session.role!=="aluno")return;
+    var meU=userById(session.id);
+    var novoOpt=!(meU&&meU.rankingOptOut);
+    if(meU)meU.rankingOptOut=novoOpt;
+    session.rankingOptOut=novoOpt;
+    toast(novoOpt?"Você saiu do ranking da equipe. Seus pontos continuam contando para você."
+      :"Você voltou ao ranking da equipe (só nome e pontos).");
+    renderApp();return;
+  }
+  if(a==="eng-achievements"){engAchievementsModal();return;}
+  if(a==="eng-share-feed"){
+    var share=ui.engShare; ui.engShare=null;
+    if(!share||!session)return;
+    var post={id:id(),authorId:session.id,authorName:session.name,role:session.role,
+      category:"Treino",caption:share.caption,photo:share.photo||null,
+      likes:[],comments:[],date:new Date().toISOString()};
+    DB.feedPosts.unshift(post);
+    if(DB.feedPosts.length>120)DB.feedPosts=DB.feedPosts.slice(0,120);
+    teachers().forEach(function(t){
+      notify(t.id,"Novo post no feed",session.name+" postou no feed: "+share.caption.slice(0,90));});
+    closeModal();ui.tab="feed";ui.maisView=null;ui.scrollTop=true;
+    toast("Postado no feed da equipe!");
+    renderApp();return;
+  }
+  if(a==="eng-presencial-toggle"){
+    if(!session||session.role!=="professor")return;
+    var pu=userById(idv); if(!pu||pu.role!=="aluno")return;
+    pu.presencial=!pu.presencial;
+    toast(pu.name+(pu.presencial?" marcado como aluno presencial: check-in no app e radar de presença ligados para ele."
+      :" não é mais aluno presencial."));
+    renderApp();return;
+  }
+  if(a==="eng-ranking-toggle"){
+    if(!session||session.role!=="professor")return;
+    engData().rankingOn=engData().rankingOn===false?true:false;
+    engRefreshRanking(true);
+    toast(engData().rankingOn?"Ranking da equipe ligado (só nome e pontos do mês)."
+      :"Ranking da equipe desligado. Os alunos não veem ranking.");
+    renderApp();return;
+  }
+  if(a==="eng-challenge-end"){
+    if(!session||session.role!=="professor")return;
+    engData().challenge=null;
+    toast("Desafio encerrado.");
+    renderApp();return;
+  }
   if(a==="mais-push"){ui.tab="mais";ui.maisView="push";ui.scrollTop=true;renderApp();return;}
   if(a==="notif-permission"){pushActivate();return;}
   if(a==="notif-permission-old"){
@@ -8202,7 +8307,9 @@ document.addEventListener("click",function(ev){
       by:"aluno",date:new Date().toISOString()});
     delete ui.workoutInputDrafts["load-"+el.getAttribute("data-key")];
     delete ui.workoutInputDrafts["reps-"+el.getAttribute("data-key")];
-    toast("Carga salva: "+val+" kg.");renderApp();return;
+    toast("Carga salva: "+val+" kg. +5 pontos.");
+    engCheckAchievements();
+    renderApp();return;
   }
   if(a==="toggle-video"){
     captureWorkoutInputs();
@@ -8338,7 +8445,7 @@ document.addEventListener("click",function(ev){
       "Apagar aluno",function(){
       var sid=idv, semail=String(stu.email||"").toLowerCase();
       DB.users=DB.users.filter(function(x){return x.id!==sid;});
-      ["presence","workouts","sessions","bookings","charges","assessments","feedbacks","loads","meals","bodyScans","workoutLogs","workoutStarts","onlineSessions","tafResults"]
+      ["presence","workouts","sessions","bookings","charges","assessments","feedbacks","loads","meals","bodyScans","workoutLogs","workoutStarts","onlineSessions","tafResults","checkins","exerciseDone"]
         .forEach(function(k){DB[k]=(DB[k]||[]).filter(function(x){return x.studentId!==sid;});});
       DB.notifications=(DB.notifications||[]).filter(function(x){return x.userId!==sid;});
       DB.simResults=(DB.simResults||[]).filter(function(x){return x.userId!==sid;});
@@ -8945,7 +9052,36 @@ document.addEventListener("submit",function(ev){
         x.finishedAt=new Date().toISOString();
     });
     ui.startedWorkoutId=null;stopTimerInterval();
-    closeModal();toast("Treino finalizado. Gráficos de carga, volume e esforço atualizados.");renderApp();return;
+    var novasConq=engCheckAchievements({modal:false});
+    ui.engShare={caption:"Treino finalizado no Team Elite: "+title+
+      " · esforço "+effort+"/10"+(volume>0?" · volume "+volume+" kg":"")+
+      (maxLoad>0?" · carga máx "+maxLoad+" kg":"")+". +30 pontos! 💪",
+      photo:fb.photo};
+    closeModal();
+    openModal('<div class="stack"><div><h2>Treino finalizado! 💪</h2>'+
+    '<p class="muted">“'+esc(title)+'” fechado · esforço '+effort+'/10'+
+    (volume>0?' · volume '+volume+' kg':"")+(maxLoad>0?' · carga máx '+maxLoad+' kg':"")+
+    '. <strong>+30 pontos</strong> para você.</p></div>'+
+    (novasConq.length?'<div class="ok"><strong>Conquista desbloqueada: '+
+      novasConq.map(function(c){return esc(c.title);}).join(" · ")+'</strong><br>'+
+      novasConq.map(function(c){return esc(c.desc);}).join(" ")+'</div>':"")+
+    '<p class="muted small-text">Posta no feed da equipe para o professor e os colegas curtirem e comentarem?</p>'+
+    '<button class="btn gold block" data-action="eng-share-feed">Postar foto e resultado no feed</button>'+
+    '<button class="btn block" data-action="close-modal">Agora não</button></div>');
+    renderApp();return;
+  }
+  if(form.id==="form-eng-challenge"){
+    ev.preventDefault();
+    if(!session||session.role!=="professor")return;
+    var chType=val("type"), chTarget=Math.max(1,Number(val("target"))||0);
+    var chTitle=val("title")||engChallengeDefaultTitle(chType,chTarget);
+    engData().challenge={id:id(),title:chTitle,type:chType,target:chTarget,
+      weekKey:autoWeekKey(new Date()),createdAt:new Date().toISOString()};
+    students().forEach(function(st){
+      notify(st.id,"Desafio da semana 🏆",chTitle+" — acompanha teu progresso na tela inicial do app.");
+    });
+    toast("Desafio da semana lançado e alunos avisados no sino.");
+    renderApp();return;
   }
   if(form.id==="form-booking"){
     ev.preventDefault();
@@ -10888,6 +11024,11 @@ function autoActivity(st,now){
   var feitosSemana=logs.filter(function(l){return autoWeekKey(autoParseDay(l.date)||today)===weekKey;}).length;
   var feitosMes=logs.filter(function(l){return String(l.date).slice(0,7)===monthKey;}).length;
   var faltasSemana=pres.filter(function(p){return p.status==="falta"&&autoWeekKey(autoParseDay(p.date)||today)===weekKey;}).length;
+  var checkins=(DB.checkins||[]).filter(function(c){return c.studentId===st.id;});
+  var checkinsSemana=checkins.filter(function(c){
+    return autoWeekKey(autoParseDay(c.day||c.date)||today)===weekKey;}).length;
+  var lastCheckin=checkins.slice().sort(function(x,y){
+    return String(y.date).localeCompare(String(x.date));})[0]||null;
   var faltasMes=pres.filter(function(p){return p.status==="falta"&&String(p.date).slice(0,7)===monthKey;}).length;
   var presencasMes=presencas.filter(function(p){return String(p.date).slice(0,7)===monthKey;}).length;
   /* treino iniciado e não finalizado: aberto há 3h+ sem finalização depois */
@@ -10936,6 +11077,12 @@ function autoActivity(st,now){
     nivel="faltas";urgencia=25+faltasSemana;
     motivo=faltasSemana+" faltas nesta semana.";
   }
+  if(!nivel&&st.presencial&&checkinsSemana===0&&dow>=2){
+    nivel="semCheckin";urgencia=28+dow;
+    motivo="Aluno presencial sem check-in no app nesta semana"+
+      (lastCheckin?" (último check-in em "+fmtDate(lastCheckin.day||lastCheckin.date)+")."
+        :" — ainda não fez o primeiro check-in.");
+  }
   return {student:st,logs:logs,lastLog:lastLog,lastPres:lastPres,temTreino:temTreino,
     freq:freq,diasSemTreino:diasSemTreino,diasAluno:diasAluno,
     feitosSemana:feitosSemana,feitosMes:feitosMes,totalTreinos:logs.length,
@@ -10943,6 +11090,7 @@ function autoActivity(st,now){
     openStart:openStart,naoFinalizou:naoFinalizou,sequencia:seq,
     ultimaCarga:ultimaCarga,maxLoadMes:maxLoadMes,volumeSemana:volumeSemana,
     metaAtrasada:metaAtrasada,nivel:nivel,urgencia:urgencia,motivo:motivo,
+    checkinsSemana:checkinsSemana,lastCheckin:lastCheckin,
     treinouHoje:diasSemTreino===0};
 }
 function autoRadar(now){
@@ -10956,7 +11104,8 @@ function autoNivelPill(a){
     muitoParado:["red","Parado há "+a.diasSemTreino+" dias"],
     parado:["red","Parado há "+a.diasSemTreino+" dias"],
     atencao:["gold",a.diasSemTreino+" dias sem treinar"],
-    meta:["gold","Meta da semana"],faltas:["gold","Faltas na semana"]};
+    meta:["gold","Meta da semana"],faltas:["gold","Faltas na semana"],
+    semCheckin:["gold","Presencial sem check-in"]};
   var m=map[a.nivel]||["","Em dia"];
   return '<span class="pill '+m[0]+'">'+esc(m[1])+'</span>';
 }
@@ -10977,6 +11126,16 @@ function autoReportText(st,a){
   if(a.maxLoadMes>0)linhas.push("• Maior carga do mês: "+a.maxLoadMes+" kg");
   if(a.ultimaCarga)linhas.push("• Última carga registrada: "+a.ultimaCarga.exercise+" — "+a.ultimaCarga.load+" kg ("+fmtDate(a.ultimaCarga.date)+")");
   if(a.sequencia>=2)linhas.push("• Sequência: "+a.sequencia+" dias seguidos treinando. 🔥");
+  var engPts=engPoints(st.id,autoMonthKey(new Date()));
+  var engSem=engWeekStreak(st.id);
+  if(engPts.total>0)linhas.push("• Pontos no mês: "+engPts.total+" 🏆");
+  if(engSem>=2)linhas.push("• Sequência: "+engSem+" semanas seguidas treinando. 🔥");
+  if(st.presencial)linhas.push("• Check-ins no app nesta semana: "+(a.checkinsSemana||0)+
+    ((a.checkinsSemana||0)===0?" — faz o check-in quando chegar, vale 10 pontos!":""));
+  var engConq=engAchievements(st.id);
+  if(engConq.length&&engConq[0].date&&
+     autoDiffDays(autoParseDay(engConq[0].date)||new Date(),autoDayStart(new Date()))<=14)
+    linhas.push("• Conquista recente: "+engConq[0].title+" 🏅");
   linhas.push("");
   var ctx=a.naoFinalizou?"naoFinalizou":(a.nivel==="meta"?"meta":
     (a.diasSemTreino!==null&&a.diasSemTreino>=autoThreshold())||a.nivel==="nunca"?"parado":
@@ -11288,6 +11447,480 @@ function viewPush(){
   }
   return html;
 }
+/* ================= Engajamento do aluno presencial =================
+   O aluno que treina com o professor do lado também usa o app:
+   check-in ao chegar (registra a presença do dia e avisa o professor
+   no sino), ficha A/B/C/D aberta, exercício marcado como feito,
+   carga registrada e treino finalizado com foto. Tudo vira pontos,
+   sequência, medalhas, ranking da equipe (só nome e pontos, o
+   professor liga/desliga e o aluno pode sair) e desafio da semana.
+   Pontos e medalhas são calculados dos registros reais que já
+   existem (presença, treinos finalizados, cargas, simulados, TAF,
+   feed) + checkins/exerciseDone, que sincronizam no documento do
+   próprio aluno. Ranking e desafio ficam no catálogo compartilhado,
+   que só o professor escreve — aluno nenhum lê dado de outro. */
+function engData(){
+  if(!DB.engagement||typeof DB.engagement!=="object")
+    DB.engagement={rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""};
+  var e=DB.engagement;
+  if(!Array.isArray(e.ranking))e.ranking=[];
+  return e;
+}
+function engArr(name){
+  if(!Array.isArray(DB[name]))DB[name]=[];
+  return DB[name];
+}
+function engDayOf(rec){
+  if(rec&&rec.day)return String(rec.day).slice(0,10);
+  var d=rec&&rec.date?new Date(rec.date):null;
+  return d&&!isNaN(d)?autoLocalISO(d):"";
+}
+function engCheckedInToday(studentId){
+  var hoje=autoLocalISO(new Date());
+  return (DB.checkins||[]).some(function(c){
+    return c.studentId===studentId&&engDayOf(c)===hoje;});
+}
+function engFreq(studentId){
+  var f=DB.workouts.filter(function(w){return w.studentId===studentId;})
+    .reduce(function(m,w){return Math.max(m,Number(w.freq)||0);},0);
+  return f||3;
+}
+/* pontos: check-in/presença 10 (1x/dia), treino finalizado 30 (até
+   2/dia), exercício feito 2 (até 12/dia), carga 5 (até 6/dia),
+   simulado 15 e TAF 15 (até 2/dia cada), post no feed 5 (1x/dia) */
+function engPoints(studentId,monthKey){
+  var events=[];
+  function add(day,pts,kind,cap){if(day)events.push({day:day,pts:pts,kind:kind,cap:cap});}
+  var checkinDays={};
+  (DB.checkins||[]).forEach(function(c){
+    if(c.studentId!==studentId)return;
+    var d=engDayOf(c); checkinDays[d]=true; add(d,10,"checkin",1);
+  });
+  DB.presence.forEach(function(p){
+    if(p.studentId!==studentId||p.status!=="presente")return;
+    var d=engDayOf(p);
+    if(d&&!checkinDays[d])add(d,10,"checkin",1);
+  });
+  DB.workoutLogs.forEach(function(l){
+    if(l.studentId===studentId)add(engDayOf(l),30,"treino",2);});
+  (DB.exerciseDone||[]).forEach(function(x){
+    if(x.studentId===studentId)add(engDayOf(x),2,"exercicio",12);});
+  DB.loads.forEach(function(l){
+    if(l.studentId===studentId&&l.by!=="professor")add(engDayOf(l),5,"carga",6);});
+  (DB.simResults||[]).forEach(function(r){
+    if(r.userId===studentId)add(String(r.date||"").slice(0,10),15,"simulado",2);});
+  (DB.tafResults||[]).forEach(function(r){
+    if(r.studentId===studentId)add(String(r.date||"").slice(0,10),15,"taf",2);});
+  DB.feedPosts.forEach(function(p){
+    if(p.authorId===studentId)add(engDayOf(p),5,"feed",1);});
+  var counts={}, total=0, byKind={};
+  events.sort(function(x,y){return x.day<y.day?-1:1;}).forEach(function(ev){
+    if(monthKey&&ev.day.slice(0,7)!==monthKey)return;
+    var k=ev.kind+"|"+ev.day;
+    counts[k]=(counts[k]||0)+1;
+    if(counts[k]>ev.cap)return;
+    total+=ev.pts; byKind[ev.kind]=(byKind[ev.kind]||0)+ev.pts;
+  });
+  return {total:total,byKind:byKind};
+}
+function engWeekStreak(studentId){
+  var weeks={};
+  DB.workoutLogs.forEach(function(l){
+    if(l.studentId!==studentId||!l.date)return;
+    weeks[autoWeekKey(autoParseDay(engDayOf(l))||new Date())]=true;
+  });
+  var cursor=autoParseDay(autoWeekKey(new Date()));
+  if(!weeks[autoLocalISO(cursor)])cursor.setDate(cursor.getDate()-7);
+  var seq=0;
+  while(weeks[autoLocalISO(cursor)]){seq++;cursor.setDate(cursor.getDate()-7);}
+  return seq;
+}
+function engAchievements(studentId){
+  var logs=DB.workoutLogs.filter(function(l){return l.studentId===studentId&&l.date;})
+    .sort(function(x,y){return new Date(x.date)-new Date(y.date);});
+  var meta=engFreq(studentId), out=[];
+  function push(key,title,desc,date){out.push({key:key,title:title,desc:desc,date:date});}
+  if(logs.length>=1)push("primeiro-treino","Primeiro treino","Primeiro treino finalizado no app.",engDayOf(logs[0]));
+  [10,30,50].forEach(function(n){
+    if(logs.length>=n)push("treinos-"+n,n+" treinos","Completou "+n+" treinos finalizados no app.",engDayOf(logs[n-1]));
+  });
+  var byWeek={};
+  logs.forEach(function(l){
+    var wk=autoWeekKey(autoParseDay(engDayOf(l))||new Date());
+    if(!byWeek[wk])byWeek[wk]=[];
+    byWeek[wk].push(l);
+  });
+  var weekKeys=Object.keys(byWeek).sort();
+  for(var i=0;i<weekKeys.length;i++){
+    if(byWeek[weekKeys[i]].length>=meta){
+      push("primeira-semana","Semana completa",
+        "Fechou a meta de "+meta+" treinos numa semana.",engDayOf(byWeek[weekKeys[i]][meta-1]));
+      break;
+    }
+  }
+  var run=0, prevWk=null;
+  for(var j=0;j<weekKeys.length;j++){
+    var wkDate=autoParseDay(weekKeys[j]);
+    run=(prevWk&&autoDiffDays(prevWk,wkDate)===7)?run+1:1;
+    prevWk=wkDate;
+    if(run>=4){
+      push("seq-4-semanas","4 semanas seguidas",
+        "Treinou 4 semanas seguidas sem falhar.",engDayOf(byWeek[weekKeys[j]][0]));
+      break;
+    }
+  }
+  var loads=DB.loads.filter(function(l){
+    return l.studentId===studentId&&Number(l.load)>0;})
+    .sort(function(x,y){return new Date(x.date)-new Date(y.date);});
+  var maxByEx={}, recorde=null;
+  loads.forEach(function(l){
+    var v=Number(l.load), prev=maxByEx[l.exercise]||0;
+    if(prev>0&&v>prev)recorde={exercise:l.exercise,load:v,date:engDayOf(l)};
+    if(v>prev)maxByEx[l.exercise]=v;
+  });
+  if(recorde)push("recorde-carga","Recorde de carga",
+    "Novo recorde em "+recorde.exercise+": "+recorde.load+" kg.",recorde.date);
+  var retorno=null;
+  for(var k=1;k<logs.length;k++){
+    var gap=autoDiffDays(autoParseDay(engDayOf(logs[k-1]))||new Date(),
+      autoParseDay(engDayOf(logs[k]))||new Date());
+    if(gap>=14)retorno={date:engDayOf(logs[k]),gap:gap};
+  }
+  if(retorno)push("retorno","Volta por cima",
+    "Voltou a treinar depois de "+retorno.gap+" dias de pausa. Isso é força!",retorno.date);
+  var cks=(DB.checkins||[]).filter(function(c){return c.studentId===studentId;})
+    .sort(function(x,y){return String(x.date).localeCompare(String(y.date));});
+  if(cks.length>=1)push("primeiro-checkin","Primeiro check-in",
+    "Fez o primeiro check-in no app ao chegar para treinar.",engDayOf(cks[0]));
+  if(cks.length>=10)push("checkins-10","10 check-ins",
+    "Chegou e fez check-in 10 vezes. Presença de elite!",engDayOf(cks[9]));
+  return out.sort(function(x,y){return String(y.date).localeCompare(String(x.date));});
+}
+function engCheckAchievements(opts){
+  if(!session||session.role!=="aluno")return [];
+  var unlocked=engAchievements(session.id);
+  var me=userById(session.id);
+  var seen=(me&&Array.isArray(me.achSeen))?me.achSeen
+    :(Array.isArray(session.achSeen)?session.achSeen:null);
+  if(seen===null){
+    /* primeira vez: registra o que já tinha, sem comemorar o passado */
+    var seed=unlocked.map(function(c){return c.key;});
+    if(me)me.achSeen=seed;
+    session.achSeen=seed;
+    return [];
+  }
+  var novas=unlocked.filter(function(c){return seen.indexOf(c.key)<0;});
+  if(!novas.length)return [];
+  var merged=seen.concat(novas.map(function(c){return c.key;}));
+  if(me)me.achSeen=merged;
+  session.achSeen=merged;
+  var titulos=novas.map(function(c){return c.title;}).join(" · ");
+  notify(session.id,"Conquista desbloqueada 🏅",titulos+" — parabéns! Confere na tua tela inicial.");
+  teachers().forEach(function(t){
+    notify(t.id,"Conquista: "+session.name,
+      session.name.split(" ")[0]+" desbloqueou: "+titulos+".");
+  });
+  if(!opts||opts.modal!==false){
+    ui.engShare={caption:"Desbloqueei no Team Elite: "+titulos+" 🏅💪",photo:null};
+    openModal('<div class="stack"><div><h2>Conquista desbloqueada! 🏅</h2>'+
+    novas.map(function(c){
+      return '<p><strong>'+esc(c.title)+'</strong><br><span class="muted">'+esc(c.desc)+'</span></p>';
+    }).join("")+'</div>'+
+    '<button class="btn gold block" data-action="eng-share-feed">Compartilhar no feed da equipe</button>'+
+    '<button class="btn block" data-action="close-modal">Continuar</button></div>');
+  }
+  return novas;
+}
+function engAchievementsModal(){
+  if(!session)return;
+  var unlocked=engAchievements(session.id);
+  var logs=DB.workoutLogs.filter(function(l){return l.studentId===session.id;}).length;
+  var cks=(DB.checkins||[]).filter(function(c){return c.studentId===session.id;}).length;
+  var proximas=[];
+  [10,30,50].forEach(function(n){
+    if(logs<n)proximas.push(n+" treinos — faltam "+(n-logs));});
+  if(cks<10)proximas.push("10 check-ins — faltam "+(10-cks));
+  if(engWeekStreak(session.id)<4)
+    proximas.push("4 semanas seguidas — sequência atual: "+engWeekStreak(session.id));
+  openModal('<div class="stack"><div><h2>Minhas conquistas 🏅</h2>'+
+  '<p class="muted">Medalhas que você já desbloqueou treinando e usando o app.</p></div>'+
+  (unlocked.length?'<div class="list-rows">'+unlocked.map(function(c){
+    return '<div class="list-row"><div class="grow"><strong>🏅 '+esc(c.title)+'</strong>'+
+    '<div class="muted small-text">'+esc(c.desc)+'</div></div>'+
+    '<span class="pill gold">'+fmtDate(c.date)+'</span></div>';
+  }).join("")+'</div>'
+  :'<div class="empty"><strong>Nenhuma medalha ainda</strong>Faz check-in, finaliza o treino e registra a carga para desbloquear a primeira.</div>')+
+  (proximas.length?'<div><strong>Próximas conquistas</strong><div class="muted small-text" style="margin-top:6px">'+
+    proximas.map(esc).join("<br>")+'</div></div>':"")+
+  '<button class="btn block" data-action="close-modal">Fechar</button></div>');
+}
+var ENG_CHALLENGE_TYPES={
+  treinos:{label:"Treinos finalizados na semana",unit:"treinos"},
+  checkins:{label:"Check-ins na semana",unit:"check-ins"},
+  minutos:{label:"Minutos de treino na semana",unit:"min"},
+  exercicios:{label:"Exercícios marcados como feitos",unit:"exercícios"},
+  cargas:{label:"Cargas registradas na semana",unit:"cargas"}
+};
+function engChallengeDefaultTitle(type,target){
+  var t=ENG_CHALLENGE_TYPES[type]||ENG_CHALLENGE_TYPES.treinos;
+  return "Desafio da semana: "+target+" "+t.unit;
+}
+function engChallengeProgress(studentId,ch){
+  if(!ch)return 0;
+  function inWeek(day){
+    var d=autoParseDay(day);
+    return d&&autoWeekKey(d)===ch.weekKey;
+  }
+  if(ch.type==="treinos")return DB.workoutLogs.filter(function(l){
+    return l.studentId===studentId&&inWeek(engDayOf(l));}).length;
+  if(ch.type==="checkins")return (DB.checkins||[]).filter(function(c){
+    return c.studentId===studentId&&inWeek(engDayOf(c));}).length;
+  if(ch.type==="minutos")return DB.workoutLogs.filter(function(l){
+    return l.studentId===studentId&&inWeek(engDayOf(l));})
+    .reduce(function(s,l){return s+(Number(l.durationMin)||0);},0);
+  if(ch.type==="exercicios")return (DB.exerciseDone||[]).filter(function(x){
+    return x.studentId===studentId&&inWeek(engDayOf(x));}).length;
+  if(ch.type==="cargas")return DB.loads.filter(function(l){
+    return l.studentId===studentId&&l.by!=="professor"&&inWeek(engDayOf(l));}).length;
+  return 0;
+}
+function engActiveChallenge(){
+  var ch=engData().challenge;
+  return (ch&&ch.weekKey===autoWeekKey(new Date()))?ch:null;
+}
+/* ranking do mês publicado pelo professor no catálogo compartilhado:
+   só nome e pontos, sem nenhum outro dado do aluno */
+function engRefreshRanking(force){
+  if(!session||session.role!=="professor")return;
+  var month=autoMonthKey(new Date());
+  var rows=students().filter(function(st){return !st.rankingOptOut;})
+    .map(function(st){return {name:st.name,points:engPoints(st.id,month).total};})
+    .filter(function(r){return r.points>0;})
+    .sort(function(x,y){return y.points-x.points||
+      String(x.name).localeCompare(String(y.name),"pt-BR");})
+    .slice(0,20);
+  var e=engData();
+  if(force||e.rankingMonth!==month||JSON.stringify(e.ranking)!==JSON.stringify(rows)){
+    e.ranking=rows; e.rankingMonth=month;
+    e.rankingUpdatedAt=new Date().toISOString();
+  }
+}
+function engRankingRowsHTML(rows,myName,limit){
+  return '<div class="eng-rank">'+rows.slice(0,limit||10).map(function(r,i){
+    var medal=i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1)+"º";
+    return '<div class="eng-rank-row'+(myName&&r.name===myName?" me":"")+'">'+
+    '<span class="eng-pos">'+medal+'</span><span class="grow"><strong>'+esc(r.name)+'</strong></span>'+
+    '<span class="pill gold">'+r.points+' pts</span></div>';
+  }).join("")+'</div>';
+}
+function engStudentHomeHTML(){
+  if(!session||session.role!=="aluno")return "";
+  var a=autoActivity(session), meta=a.freq||engFreq(session.id);
+  var month=autoMonthKey(new Date());
+  var ptsMes=engPoints(session.id,month).total;
+  var ptsTotal=engPoints(session.id,null).total;
+  var semSeq=engWeekStreak(session.id);
+  var checked=engCheckedInToday(session.id);
+  var pctMeta=Math.min(100,Math.round(a.feitosSemana/meta*100));
+  var html='<section class="card stack" style="margin-top:14px">'+
+  '<div class="row"><span class="pill gold">Team Elite · pontos</span>'+
+  '<div class="grow"><strong>'+ptsMes+' pontos no mês</strong>'+
+  '<div class="muted small-text">'+ptsTotal+' pontos no total'+
+  (a.sequencia>=2?' · 🔥 '+a.sequencia+' dias seguidos':"")+
+  (semSeq>=2?' · '+semSeq+' semanas seguidas':"")+'</div></div></div>';
+  if(checked){
+    html+='<div class="ok"><strong>Check-in de hoje feito ✓ +10 pontos</strong><br>'+
+    'Presença registrada. Abre tua ficha, marca os exercícios feitos e registra a carga.</div>'+
+    '<button class="btn primary block" data-action="nav" data-tab="treino">Abrir minha ficha de hoje</button>';
+  }else{
+    html+='<button class="btn gold eng-checkin" data-action="eng-checkin" data-go="treino">Cheguei! Fazer check-in</button>'+
+    '<p class="muted small-text" style="margin:0">Chegou para treinar'+(session.presencial?" com o professor":"")+
+    '? Toca no check-in: registra tua presença, avisa o professor, vale <strong>10 pontos</strong> e já abre tua ficha do dia.</p>';
+  }
+  html+='<div><div class="row"><span class="grow"><strong>Meta da semana</strong></span>'+
+  '<span class="pill '+(a.feitosSemana>=meta?"green":"gold")+'">'+a.feitosSemana+' de '+meta+' treinos</span></div>'+
+  '<div class="progress" style="margin-top:8px"><i style="width:'+pctMeta+'%"></i></div>'+
+  '<div class="muted small-text" style="margin-top:6px">'+
+  (a.feitosSemana>=meta?"Meta da semana batida! 🎉":
+    "Faltam "+(meta-a.feitosSemana)+" treino(s) para fechar a semana completa.")+'</div></div>';
+  var ch=engActiveChallenge();
+  if(ch){
+    var prog=engChallengeProgress(session.id,ch);
+    var pctCh=Math.min(100,Math.round(prog/ch.target*100));
+    html+='<div><div class="row"><span class="pill gold">🏆 Desafio da semana</span>'+
+    '<span class="pill '+(prog>=ch.target?"green":"")+'">'+prog+' de '+ch.target+'</span></div>'+
+    '<p style="margin:8px 0 0"><strong>'+esc(ch.title)+'</strong></p>'+
+    '<div class="progress" style="margin-top:8px"><i style="width:'+pctCh+'%"></i></div>'+
+    '<div class="muted small-text" style="margin-top:6px">'+
+    (prog>=ch.target?"Desafio completado! O professor vai te parabenizar. 🏆":
+      "Teu progresso atualiza sozinho conforme tu treina e usa o app.")+'</div></div>';
+  }
+  var conq=engAchievements(session.id);
+  html+='<div><div class="row"><span class="grow"><strong>Conquistas</strong></span>'+
+  '<button class="btn small" data-action="eng-achievements">Ver todas</button></div>'+
+  (conq.length?'<div class="eng-medals" style="margin-top:8px">'+
+    conq.slice(0,4).map(function(c){
+      return '<span class="eng-medal">🏅 '+esc(c.title)+'</span>';}).join("")+'</div>'
+    :'<p class="muted small-text" style="margin:8px 0 0">Nenhuma medalha ainda — primeiro check-in e primeiro treino finalizado desbloqueiam as primeiras.</p>')+
+  '</div>';
+  var e=engData();
+  if(e.rankingOn!==false){
+    html+='<div><strong>Ranking da equipe · pontos do mês</strong>';
+    if(e.rankingMonth===month&&e.ranking.length){
+      html+='<div style="margin-top:8px">'+engRankingRowsHTML(e.ranking,session.name,5)+'</div>';
+    }else{
+      html+='<p class="muted small-text" style="margin:8px 0 0">O ranking aparece aqui conforme a equipe pontua no mês. Só nome e pontos — nenhum outro dado teu.</p>';
+    }
+    html+='<div class="row" style="margin-top:10px">'+
+    (session.rankingOptOut
+      ?'<span class="muted small-text">Você está fora do ranking.</span>'+
+       '<button class="btn small" data-action="eng-ranking-optout">Voltar ao ranking</button>'
+      :'<span class="muted small-text">Só teu nome e pontos aparecem.</span>'+
+       '<button class="btn small" data-action="eng-ranking-optout">Sair do ranking</button>')+
+    '</div></div>';
+  }
+  html+='<p class="muted small-text" style="margin:0">Como pontuar: check-in 10 · treino finalizado 30 · exercício feito 2 · carga registrada 5 · simulado/TAF 15 · post no feed 5.</p>';
+  return html+'</section>';
+}
+function engCheckinBannerHTML(){
+  if(!session||session.role!=="aluno")return "";
+  if(engCheckedInToday(session.id))
+    return '<div class="ok" style="margin-bottom:14px"><strong>Check-in de hoje feito ✓</strong> '+
+    'Marca cada exercício como feito, registra a carga e finaliza com foto no fim.</div>';
+  return '<section class="card stack" style="margin-bottom:14px">'+
+  '<button class="btn gold eng-checkin" data-action="eng-checkin">Cheguei! Fazer check-in</button>'+
+  '<p class="muted small-text" style="margin:0">Registra tua presença de hoje, avisa o professor e vale 10 pontos.</p></section>';
+}
+function engExerciseDoneToday(workoutId,index){
+  var hoje=autoLocalISO(new Date());
+  return (DB.exerciseDone||[]).some(function(x){
+    return x.studentId===session.id&&x.workoutId===workoutId&&
+      x.exerciseIndex===index&&engDayOf(x)===hoje;});
+}
+function engExerciseDoneBtnHTML(w,i,ex){
+  var done=engExerciseDoneToday(w.id,i);
+  return '<button class="btn small ex-done-btn'+(done?" done":"")+'" data-action="eng-exercise-done"'+
+  ' data-workout="'+w.id+'" data-i="'+i+'" data-ex="'+esc(ex.name)+'" aria-pressed="'+done+'">'+
+  (done?"✓ Feito":"Marcar feito")+'</button>';
+}
+function engWorkoutProgressHTML(w){
+  var feitos=w.exercises.filter(function(ex,i){
+    return engExerciseDoneToday(w.id,i);}).length;
+  if(!feitos)return "";
+  var pct=Math.round(feitos/w.exercises.length*100);
+  return '<div style="margin-top:14px"><div class="row"><span class="grow"><strong>Progresso de hoje</strong></span>'+
+  '<span class="pill '+(feitos>=w.exercises.length?"green":"gold")+'">'+feitos+' de '+w.exercises.length+' exercícios</span></div>'+
+  '<div class="progress" style="margin-top:8px"><i style="width:'+pct+'%"></i></div>'+
+  (feitos>=w.exercises.length
+    ?'<p class="muted small-text" style="margin-top:6px">Todos os exercícios feitos! Finaliza o treino com foto para fechar e ganhar +30 pontos.</p>'
+    :"")+'</div>';
+}
+function engProfHomeHTML(){
+  if(!session||session.role!=="professor")return "";
+  var hoje=autoLocalISO(new Date());
+  var checkinsHoje=(DB.checkins||[]).filter(function(c){return engDayOf(c)===hoje;});
+  var presenciais=students().filter(function(st){return st.presencial;});
+  var semCheckin=presenciais.filter(function(st){
+    return autoActivity(st).checkinsSemana===0;});
+  var ch=engActiveChallenge();
+  var completaram=ch?students().filter(function(st){
+    return engChallengeProgress(st.id,ch)>=ch.target;}):[];
+  if(!presenciais.length&&!checkinsHoje.length&&!ch)return "";
+  var nomes=checkinsHoje.map(function(c){
+    var st=userById(c.studentId);
+    return st?autoFirstName(st.name):"Aluno";}).join(", ");
+  return '<section class="card" style="margin-top:14px"><div class="row">'+
+  '<span class="pill gold">Presencial no app</span><div class="grow">'+
+  '<strong>'+checkinsHoje.length+(checkinsHoje.length===1?" check-in hoje":" check-ins hoje")+'</strong>'+
+  '<div class="muted small-text">'+
+  (nomes?esc(nomes)+" · ":"")+
+  presenciais.length+" aluno(s) presencial(is)"+
+  (semCheckin.length?" · "+semCheckin.length+" sem check-in nesta semana":"")+
+  (ch?" · desafio da semana: "+completaram.length+" completou(aram)":"")+
+  '</div></div>'+
+  '<button class="btn gold small" data-action="mais-automacoes">Abrir engajamento</button>'+
+  '</div></section>';
+}
+function engProfPanelHTML(){
+  if(!session||session.role!=="professor")return "";
+  var e=engData(), ch=e.challenge, chAtivo=engActiveChallenge();
+  var month=autoMonthKey(new Date());
+  var presenciais=students().filter(function(st){return st.presencial;});
+  var semCheckin=presenciais.map(function(st){
+      return {st:st,a:autoActivity(st)};})
+    .filter(function(x){return x.a.checkinsSemana===0;});
+  var html='<h3 style="margin:20px 0 6px">Engajamento presencial</h3>'+
+  '<p class="muted small-text" style="margin-bottom:12px">Aluno presencial usando o app: check-in ao chegar (registra a presença e te avisa no sino), exercício marcado como feito, carga registrada, pontos, medalhas, ranking e desafio da semana. Marca quem é presencial na aba <strong>Presença</strong> — quem não fizer check-in na semana entra no radar.</p>';
+  if(semCheckin.length){
+    html+='<div class="stack" style="margin-bottom:14px">'+semCheckin.map(function(x){
+      var msg="Olá, "+autoFirstName(x.st.name)+"! Aqui é o professor Edlopes. "+
+        "Vi que tu ainda não fez check-in no app nesta semana. Quando chegar para treinar, abre o app e toca em “Cheguei! Fazer check-in” — registra tua presença, vale 10 pontos e já abre tua ficha. Bora?";
+      return '<section class="card stack"><div class="row"><span class="pill gold">Presencial sem check-in</span>'+
+      '<div class="grow"><strong>'+esc(x.st.name)+'</strong>'+
+      '<div class="muted small-text">'+esc(x.a.motivo||"Sem check-in nesta semana.")+'</div></div></div>'+
+      '<div class="row">'+
+      (x.st.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(x.st.whats,msg)+'">Chamar no WhatsApp</a>'
+        :'<span class="pill red">Sem WhatsApp cadastrado</span>')+
+      '<button class="btn small" data-action="open-student" data-id="'+x.st.id+'">Abrir aluno</button>'+
+      '</div></section>';
+    }).join("")+'</div>';
+  }else if(presenciais.length){
+    html+='<div class="empty" style="margin-bottom:14px"><strong>Presenciais em dia</strong>Todos os '+presenciais.length+' aluno(s) presencial(is) já fizeram check-in nesta semana.</div>';
+  }else{
+    html+='<div class="empty" style="margin-bottom:14px"><strong>Nenhum aluno presencial marcado</strong>Na aba Presença, toca em “Marcar como presencial” em cada aluno que treina contigo. Aí o radar cobra o check-in dele na semana.</div>';
+  }
+  html+='<section class="card stack" style="margin-bottom:14px">'+
+  '<div class="row"><div class="grow"><strong>Desafio da semana</strong>'+
+  '<div class="muted small-text">Tu cria, o aluno acompanha o progresso na tela inicial e tu parabeniza quem completou no WhatsApp, um toque.</div></div></div>';
+  if(ch){
+    var lista=students().map(function(st){
+        return {st:st,prog:engChallengeProgress(st.id,ch)};})
+      .sort(function(x,y){return y.prog-x.prog;});
+    var completaram=lista.filter(function(x){return x.prog>=ch.target;});
+    html+='<p style="margin:0"><strong>🏆 '+esc(ch.title)+'</strong> '+
+    '<span class="pill '+(chAtivo?"green":"red")+'">'+(chAtivo?"Semana atual":"Semana encerrada")+'</span></p>'+
+    (completaram.length?'<div class="stack">'+completaram.map(function(x){
+      var msg="Parabéns, "+autoFirstName(x.st.name)+"! 🏆 Tu completou o desafio da semana do Team Elite: “"+
+        ch.title+"” ("+x.prog+" de "+ch.target+"). Orgulho de ti — segue assim que o resultado vem! 💪";
+      return '<div class="row"><span class="pill green">Completou ✓</span>'+
+      '<span class="grow"><strong>'+esc(x.st.name)+'</strong> <span class="muted small-text">'+x.prog+' de '+ch.target+'</span></span>'+
+      (x.st.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(x.st.whats,msg)+'">Parabenizar no WhatsApp</a>'
+        :'<span class="pill red">Sem WhatsApp</span>')+'</div>';
+    }).join("")+'</div>'
+    :'<p class="muted small-text" style="margin:0">Ninguém completou ainda. Progresso da equipe:</p>')+
+    '<div class="list-rows">'+lista.slice(0,10).map(function(x){
+      return '<div class="list-row"><div class="grow"><strong>'+esc(x.st.name)+'</strong></div>'+
+      '<span class="pill '+(x.prog>=ch.target?"green":"gold")+'">'+x.prog+' de '+ch.target+'</span></div>';
+    }).join("")+'</div>'+
+    '<div class="row"><button class="btn small danger" data-action="eng-challenge-end">Encerrar desafio</button></div>';
+  }
+  html+='<form id="form-eng-challenge"><div class="grid3">'+
+  '<label>Título (opcional)<input name="title" placeholder="Ex.: Semana forte Team Elite"></label>'+
+  '<label>Tipo<select name="type">'+
+  Object.keys(ENG_CHALLENGE_TYPES).map(function(k){
+    return '<option value="'+k+'">'+esc(ENG_CHALLENGE_TYPES[k].label)+'</option>';}).join("")+
+  '</select></label>'+
+  '<label>Meta<input name="target" type="number" min="1" step="1" required value="4"></label></div>'+
+  '<p class="muted small-text">Exemplos: 4 treinos na semana · 3 check-ins · 180 minutos de treino · 30 exercícios feitos · 12 cargas registradas. Vale para a semana atual (segunda a domingo) e avisa todos no sino.</p>'+
+  '<button class="btn gold block" type="submit">'+(ch?"Lançar novo desafio (substitui o atual)":"Lançar desafio da semana")+'</button></form></section>';
+  html+='<section class="card stack" style="margin-bottom:14px">'+
+  '<div class="row"><div class="grow"><strong>Ranking da equipe</strong>'+
+  '<div class="muted small-text">Pontos do mês, só nome e pontos — nenhum outro dado do aluno aparece. Cada aluno pode sair do ranking quando quiser.</div></div>'+
+  '<span class="pill '+(e.rankingOn!==false?"green":"")+'">'+(e.rankingOn!==false?"Ligado":"Desligado")+'</span>'+
+  '<button class="auto-switch'+(e.rankingOn!==false?" on":"")+'" role="switch" aria-checked="'+(e.rankingOn!==false)+
+  '" aria-label="Ranking da equipe" data-action="eng-ranking-toggle"><span></span></button></div>';
+  if(e.rankingOn!==false){
+    var rows=students().filter(function(st){return !st.rankingOptOut;})
+      .map(function(st){return {name:st.name,points:engPoints(st.id,month).total};})
+      .filter(function(r){return r.points>0;})
+      .sort(function(x,y){return y.points-x.points;});
+    html+=rows.length?engRankingRowsHTML(rows,null,10)
+      :'<p class="muted small-text" style="margin:0">Ninguém pontuou neste mês ainda. Check-in, treino finalizado e carga registrada começam a encher o ranking.</p>';
+    var fora=students().filter(function(st){return st.rankingOptOut;}).length;
+    if(fora)html+='<p class="muted small-text" style="margin:0">'+fora+' aluno(s) optaram por ficar fora do ranking.</p>';
+  }
+  return html+'</section>';
+}
 function viewAutomacoes(){
   var fila=autoQueue();
   var semAniversario=students().filter(function(s){
@@ -11336,7 +11969,7 @@ function viewAutomacoes(){
       '<button class="btn small" data-action="auto-unmark" data-key="'+esc(k)+'">Desfazer</button></div>';
     }).join("")+'</div>';
   }
-  html+=autoRadarHTML()+autoReportsHTML();
+  html+=autoRadarHTML()+autoReportsHTML()+engProfPanelHTML();
   html+='<h3 style="margin-bottom:12px">Liga e desliga</h3>'+
   '<p class="muted small-text" style="margin-bottom:12px">Vale para a fila do dia e para os avisos internos do aluno. Fica salvo e sincronizado no Firebase.</p>'+
   '<div class="list-rows">'+AUTO_DEFS.map(function(d){
@@ -11661,7 +12294,8 @@ var SEC_RECORD_OWNER={
   bookings:"studentId",charges:"studentId",assessments:"studentId",
   feedbacks:"studentId",loads:"studentId",meals:"studentId",
   bodyScans:"studentId",workoutLogs:"studentId",workoutStarts:"studentId",onlineSessions:"studentId",
-  tafResults:"studentId",simResults:"userId",simSeen:"userId",pushTokens:"userId"
+  tafResults:"studentId",simResults:"userId",simSeen:"userId",pushTokens:"userId",
+  checkins:"studentId",exerciseDone:"studentId"
 };
 var SEC_RECORD_KEYS=Object.keys(SEC_RECORD_OWNER);
 function secClone(v){return v==null?v:JSON.parse(JSON.stringify(v));}
@@ -11676,7 +12310,8 @@ function secEmptyDB(){
     charges:[],assessments:[],notifications:[],feedbacks:[],resets:[],
     loads:[],meals:[],bodyScans:[],workoutLogs:[],workoutStarts:[],onlineSessions:[],
     feedPosts:[],tafResults:[],simResults:[],simSeen:[],pushTokens:[],concursosExtra:[],
-    customExercises:[],customWorkoutModels:[],
+    customExercises:[],customWorkoutModels:[],checkins:[],exerciseDone:[],
+    engagement:{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""},
     automations:{settings:{},sent:{},studentNotices:{}},
     fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],
       checklist:{},declaracaoChecklist:{}}};
@@ -11692,6 +12327,15 @@ function normalizeDB(db){
       if(db.automations[k]&&typeof db.automations[k]==="object")
         out.automations[k]=db.automations[k];
     });
+  }
+  if(db.engagement&&typeof db.engagement==="object"){
+    out.engagement={
+      rankingOn:db.engagement.rankingOn!==false,
+      challenge:(db.engagement.challenge&&typeof db.engagement.challenge==="object")
+        ?db.engagement.challenge:null,
+      ranking:Array.isArray(db.engagement.ranking)?db.engagement.ranking:[],
+      rankingMonth:db.engagement.rankingMonth||"",
+      rankingUpdatedAt:db.engagement.rankingUpdatedAt||""};
   }
   if(db.fiscal&&typeof db.fiscal==="object"){
     if(db.fiscal.config&&typeof db.fiscal.config==="object")out.fiscal.config=db.fiscal.config;
@@ -11716,6 +12360,9 @@ function secProfileFromUser(u,usersByLegacy,prev){
   p.teacherUid=(p.role==="aluno"&&teacher)?secAuthUidOf(teacher):null;
   p.name=u.name||""; p.email=u.email||""; p.whats=u.whats||"";
   p.goal=u.goal||""; p.cpf=u.cpf||""; p.birthdate=u.birthdate||"";
+  p.presencial=!!u.presencial; p.rankingOptOut=!!u.rankingOptOut;
+  p.achSeen=Array.isArray(u.achSeen)?u.achSeen.slice():(Array.isArray(p.achSeen)?p.achSeen:undefined);
+  if(p.achSeen===undefined)delete p.achSeen;
   p.created=u.created||p.created||"";
   delete p.pass;
   return p;
@@ -11724,7 +12371,9 @@ function secUserFromProfile(p,authUid){
   return {id:p.legacyId,authUid:authUid,role:p.role,name:p.name||"",
     email:p.email||"",whats:p.whats||"",goal:p.goal||"",cpf:p.cpf||"",
     birthdate:p.birthdate||"",teacherId:(p.teacherLegacyId==null?null:p.teacherLegacyId),
-    isAdm:!!p.isAdm,created:p.created||""};
+    isAdm:!!p.isAdm,created:p.created||"",
+    presencial:!!p.presencial,rankingOptOut:!!p.rankingOptOut,
+    achSeen:Array.isArray(p.achSeen)?p.achSeen.slice():undefined};
 }
 /* ctx: {authUid, legacyId, role, isAdm, isMainTeacher}
    prevDocs: {path:data} documentos como estão no servidor (para preservar
@@ -11827,6 +12476,7 @@ function secSplit(db,ctx,prevDocs){
       customExercises:secClone(db.customExercises||[]),
       concursosExtra:secClone(db.concursosExtra||[]),
       automationSettings:secClone((db.automations||{}).settings||{}),
+      engagement:secClone(db.engagement||{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""}),
       teacherPublic:ctx.isMainTeacher
         ?{legacyId:ctx.legacyId,authUid:ctx.authUid,name:me.name||"",whats:me.whats||""}
         :secClone(prevShared.teacherPublic||null)
@@ -11942,6 +12592,7 @@ function secAssemble(parts,ctx){
     db.plans=secClone(parts.shared.plans||[]);
     db.customExercises=secClone(parts.shared.customExercises||[]);
     db.concursosExtra=secClone(parts.shared.concursosExtra||[]);
+    if(parts.shared.engagement)db.engagement=secClone(parts.shared.engagement);
   }
   if(ctx.role!=="professor"){
     db.fiscal=secEmptyDB().fiscal;
