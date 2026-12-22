@@ -3634,6 +3634,14 @@ function renderApp(){
     }).join("")+
   '</div></nav>';
   if(ui.scrollTop){window.scrollTo(0,0);ui.scrollTop=false;}
+  if(ui.fiscalScroll){
+    ui.fiscalScroll=false;
+    var fcEl=$("#fiscal-content");
+    if(fcEl){
+      var fcY=fcEl.getBoundingClientRect().top+window.pageYOffset-84;
+      window.scrollTo(0,Math.max(0,fcY));
+    }
+  }
   var chargeFormEl=$("#form-charge");
   if(chargeFormEl)updateChargeCalc(chargeFormEl);
   if(ui.tab==="alimentacao")updateFoodPreview();
@@ -9551,12 +9559,15 @@ function viewFiscal(){
     'Você continua pessoa física: carnê-leão, INSS e CBS/IBS, sem virar empresa.</div>';
   html+=fiscalAvisosCardHTML();
   html+=fiscalJaneiroHTML();
+  /* âncora da seção aberta: "Abrir"/abas rolam até aqui, não para o topo */
+  html+='<div id="fiscal-content" style="scroll-margin-top:84px">';
   html+=fiscalTabsHTML();
   if(tab==="impostos")html+=fiscalImpostosHTML();
   else if(tab==="despesas")html+=fiscalDespesasHTML();
   else if(tab==="declaracao")html+=fiscalDeclaracaoHTML();
   else if(tab==="cadastro")html+=fiscalCadastroHTML();
   else html+=fiscalNotasHTML();
+  html+='</div>';
   html+=fiscalVencimentosCardHTML();
   html+='<p class="muted small-text" style="margin-top:16px">Valores estimados para organização. '+
     'Alíquotas e vencimentos ficam editáveis em Cadastro — confira com seu contador ou na Receita Federal antes de pagar.</p>';
@@ -10106,15 +10117,20 @@ function fiscalCadastroHTML(){
 /* ---------- ações e formulários fiscais (só professor) ---------- */
 function fiscalGo(tab){
   if(!fiscalIsProf())return;
-  ui.tab="fiscal";ui.maisView=null;ui.scrollTop=true;
-  if(tab)ui.fiscalTab=tab;
+  ui.tab="fiscal";ui.maisView=null;
+  if(tab){
+    /* "Abrir" uma seção: mostra a seção aberta na tela, sem voltar ao topo */
+    ui.fiscalTab=tab;ui.scrollTop=false;ui.fiscalScroll=true;
+  }else{
+    ui.scrollTop=true;
+  }
   renderApp();
 }
 function fiscalAction(a,el,idv){
   if(!fiscalIsProf())return;
   var f=fiscalData();
   if(a==="fiscal-open"){fiscalGo(el.getAttribute("data-tab")||undefined);return;}
-  if(a==="fiscal-tab"){ui.fiscalTab=el.getAttribute("data-tab")||"notas";ui.scrollTop=true;renderApp();return;}
+  if(a==="fiscal-tab"){ui.fiscalTab=el.getAttribute("data-tab")||"notas";ui.scrollTop=false;ui.fiscalScroll=true;renderApp();return;}
   if(a==="fiscal-month-prev"){ui.fiscalMonth=fiscalShiftMonth(fiscalSelMonth(),-1);renderApp();return;}
   if(a==="fiscal-month-next"){ui.fiscalMonth=fiscalShiftMonth(fiscalSelMonth(),1);renderApp();return;}
   if(a==="fiscal-year-prev"){ui.fiscalYear=fiscalSelYear()-1;renderApp();return;}
@@ -10196,7 +10212,7 @@ function fiscalAction(a,el,idv){
   }
   if(a==="fiscal-despesa-edit"){
     ui.fiscalDespesaEditId=idv;ui.fiscalDespesaPhoto=null;ui.fiscalDespesaDraft=null;ui.fiscalTab="despesas";
-    renderApp();window.scrollTo(0,0);return;
+    ui.fiscalScroll=true;renderApp();return;
   }
   if(a==="fiscal-despesa-cancel-edit"){
     ui.fiscalDespesaEditId=null;ui.fiscalDespesaPhoto=null;ui.fiscalDespesaDraft=null;renderApp();return;
