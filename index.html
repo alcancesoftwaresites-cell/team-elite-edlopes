@@ -33,6 +33,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
 <style>
 :root{
   --bg:#07090f; --panel:#10141f; --panel2:#171e2e; --panel3:#1d2639;
@@ -1300,9 +1301,9 @@ var DB={
     {id:id(),name:"Plano 6x por semana",freq:6,price:0}
   ],
   charges:[], assessments:[], notifications:[], feedbacks:[], resets:[], loads:[],
-  meals:[], bodyScans:[], workoutLogs:[], onlineSessions:[], feedPosts:[], tafResults:[],
-  simResults:[], simSeen:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
-  automations:{settings:{},sent:{},studentNotices:{}},
+  meals:[], bodyScans:[], workoutLogs:[], workoutStarts:[], onlineSessions:[], feedPosts:[], tafResults:[],
+  simResults:[], simSeen:[], pushTokens:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
+  automations:{settings:{},sent:{},studentNotices:{},profNotices:{}},
   fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],checklist:{},declaracaoChecklist:{}}
 };
 var session=null; /* usuário logado */
@@ -3596,6 +3597,8 @@ function renderApp(){
   document.body.classList.add("has-session");
   document.body.setAttribute("data-period",period());
   autoCheckStudentNotices();
+  autoCheckProfessorNotices();
+  pushAutoRefresh();
   autoMarkOpenedWorkouts();
   var content="";
   if(ui.tab==="inicio") content=viewHome();
@@ -3751,6 +3754,7 @@ function viewHome(){
       stat(money(receivable),"A receber")+stat(money(overdue),"Vencido")+
     '</div>'+
     fiscalHomeCardHTML()+
+    autoHomeRadarHTML()+
     (autoFila.length?'<section class="card" style="margin-top:14px"><div class="row"><span class="pill gold">Automações</span><div class="grow"><strong>'+autoFila.length+(autoFila.length===1?' mensagem para enviar hoje':' mensagens para enviar hoje')+'</strong><div class="muted small-text">Cobrança, falta, treino e aniversário com a mensagem pronta para o WhatsApp.</div></div><button class="btn gold small" data-action="mais-automacoes">Abrir automações</button></div></section>':"")+
     '<div class="cards cols2" style="margin-top:14px">'+
       '<section class="card"><h3 style="margin-bottom:10px">Próximas aulas</h3>'+
@@ -3810,6 +3814,7 @@ function viewHome(){
     stat(st.month,"Aulas este mês")+stat(st.total,"Aulas no total")+
     stat(st.makeupsLeft,"Reposições restantes")+stat(myWorkouts.length+mySessions.length,"Treinos montados para você")+
   '</div>'+
+  autoStudentMotivationHTML()+
   '<div class="cards cols2" style="margin-top:14px">'+
     '<section class="card"><h3 style="margin-bottom:10px">Próxima aula</h3>'+
       (next?'<p><strong>'+fmtDateTime(next.when)+'</strong></p><p class="muted small-text" style="margin-top:4px">Para desmarcar, use a aba Agenda com até 3h de antecedência.</p>'
@@ -3959,6 +3964,9 @@ function openStudentPanel(userId){
   '<span class="pill">'+st.total+' no total</span><span class="pill red">'+st.absences+' faltas</span>'+
   '<span class="pill green">'+st.makeupsLeft+' reposições</span></div></div>'+
   '<button class="btn primary block" type="button" data-action="treino-select-student" data-id="'+u.id+'">Montar treino deste aluno</button>'+
+  '<div class="auto-msg">'+esc(autoReportText(u))+'</div>'+
+  (u.whats?'<a class="btn whats block" target="_blank" rel="noopener" href="'+whatsLink(u.whats,autoReportText(u))+'">Enviar relatório no WhatsApp</a>':"")+
+  '<button class="btn gold block" type="button" data-action="report-copy" data-id="'+u.id+'">Copiar relatório do aluno</button>'+
   '<form id="form-reset-access" data-id="'+u.id+'">'+
   '<label>Nome do aluno<input name="name" required value="'+esc(u.name)+'"></label>'+
   '<label>E-mail de acesso <small>é o login; para trocar, o aluno cria outra conta</small><input name="email" type="email" readonly value="'+esc(u.email)+'"></label>'+
@@ -5978,6 +5986,13 @@ function captureWorkoutInputs(){
   });
 }
 function viewWorkoutStudent(){
+  if(ui.startedWorkoutId==null){
+    var aberto=(DB.workoutStarts||[]).filter(function(x){
+      return x.studentId===session.id&&!x.finishedAt&&
+        autoLocalISO(new Date(x.startedAt))===autoLocalISO(new Date());})
+      .sort(function(a,b){return new Date(b.startedAt)-new Date(a.startedAt);})[0];
+    if(aberto)ui.startedWorkoutId=aberto.workoutId;
+  }
   var mine=sortStudentWorkouts(DB.workouts.filter(function(w){return w.studentId===session.id;}));
   var html=head("Meu treino","Toque em Treino A, B, C ou D para ver só aquela ficha. Só aparecem as fichas montadas para você pelo professor.");
   if(!mine.length){
@@ -6574,6 +6589,7 @@ function viewMais(){
   if(ui.maisView==="automacoes"&&session.role==="professor") return viewAutomacoes();
   if(ui.maisView==="adm"&&session.role==="professor") return viewAdm();
   if(ui.maisView==="notificacoes") return viewNotifications();
+  if(ui.maisView==="push") return viewPush();
   if(ui.maisView==="backup"&&session.role==="professor") return viewBackup();
   if(ui.maisView==="links"&&session.role==="professor")
     return backHead("Links para alunos")+linksAlunosHTML()+
@@ -6598,6 +6614,7 @@ function viewMais(){
     items+=menuItem("mais-avaliacao",ICONS.avaliacao,"Avaliação física","Medidas, 7 dobras, gordura e macros");
     items+=menuItem("mais-adm",ICONS.adm,"ADM","Professores cadastrados e pedidos de senha");
     items+=menuItem("mais-notificacoes",ICONS.sino,"Notificações","Feedbacks dos alunos e avisos");
+    items+=menuItem("mais-push",ICONS.sino,"Notificações push","Ativar aviso no celular (Firebase Cloud Messaging) e chave VAPID");
     items+=menuItem("mais-links",ICONS.links,"Links para alunos","Link de cadastro do aluno novo e link de acesso");
     items+=menuItem("install-open",ICONS.instalar,"Instalar o app no celular","Deixar o Team Elite na tela inicial");
     items+=menuItem("mais-backup",ICONS.backup,"Firebase, backup e segurança","Sincronização, backup, migração e regras de acesso");
@@ -6613,6 +6630,7 @@ function viewMais(){
     items+=menuItem("mais-online",ICONS.online,"Personal online","Aula por videochamada");
     items+=menuItem("mais-avaliacao",ICONS.avaliacao,"Minha avaliação","Gordura corporal e macros");
     items+=menuItem("mais-notificacoes",ICONS.sino,"Notificações","Treinos novos e avisos do professor");
+    items+=menuItem("mais-push",ICONS.sino,"Notificações push","Ativar o aviso no celular, mesmo com o app fechado");
     items+=menuItem("install-open",ICONS.instalar,"Instalar o app no celular","Deixar o Team Elite na tela inicial");
   }
   return head("Mais","")+'<div class="menu-grid">'+items+
@@ -7543,6 +7561,41 @@ document.addEventListener("click",function(ev){
     toast(filaItem.student.name+" marcado como avisado. Não repete neste ciclo.");
     renderApp();return;
   }
+  if(a==="auto-threshold"){
+    if(!session||session.role!=="professor")return;
+    var lim=Number(idv);
+    if(lim!==3&&lim!==5&&lim!==7)return;
+    autoData().settings.diasParado=lim;
+    toast("Limiar do radar: aluno sem treinar há "+lim+" dias entra em risco.");
+    renderApp();return;
+  }
+  if(a==="report-copy"){
+    if(!session||session.role!=="professor")return;
+    var rst=userById(idv); if(!rst||rst.role!=="aluno")return;
+    copyText(autoReportText(rst),"Relatório de "+rst.name+" copiado. Cole no WhatsApp dele.");
+    return;
+  }
+  if(a==="report-copy-risk"){
+    if(!session||session.role!=="professor")return;
+    var txtRisco=autoRiskReportsText();
+    if(!txtRisco){toast("Nenhum aluno em risco hoje.");return;}
+    copyText(txtRisco,"Relatórios dos alunos em risco copiados.");
+    return;
+  }
+  if(a==="mais-push"){ui.tab="mais";ui.maisView="push";ui.scrollTop=true;renderApp();return;}
+  if(a==="notif-permission"){pushActivate();return;}
+  if(a==="notif-permission-old"){
+    try{
+      if(typeof Notification!=="undefined"&&Notification.requestPermission){
+        Notification.requestPermission().then(function(res){
+          toast(res==="granted"?"Notificações ativadas neste aparelho."
+            :"Sem problema: os avisos continuam no sino do app.");
+          renderApp();
+        });
+      }else toast("Este navegador não suporta notificações. Os avisos ficam no sino do app.");
+    }catch(e){toast("Não foi possível ativar aqui. Os avisos ficam no sino do app.");}
+    return;
+  }
   if(a==="auto-unmark"){
     if(!session||session.role!=="professor")return;
     delete autoData().sent[el.getAttribute("data-key")];
@@ -8124,6 +8177,16 @@ document.addEventListener("click",function(ev){
   if(a==="workout-start"){
     captureWorkoutInputs();
     ui.startedWorkoutId=idv;rememberStudentWorkoutTab(idv);
+    /* registra o início (sincroniza): é assim que o app sabe quem começou
+       e não finalizou, mesmo fechando o app no meio */
+    if(!Array.isArray(DB.workoutStarts))DB.workoutStarts=[];
+    var sw=DB.workouts.filter(function(x){return x.id===idv;})[0];
+    var jaAberto=DB.workoutStarts.some(function(x){
+      return x.studentId===session.id&&x.workoutId===idv&&!x.finishedAt&&
+        autoLocalISO(new Date(x.startedAt))===autoLocalISO(new Date());});
+    if(!jaAberto)DB.workoutStarts.push({id:id(),studentId:session.id,workoutId:idv,
+      workoutTitle:sw?sw.title:"Treino",startedAt:new Date().toISOString(),finishedAt:null});
+    if(DB.workoutStarts.length>400)DB.workoutStarts=DB.workoutStarts.slice(-400);
     beep(880);toast("Treino iniciado. Bora!");renderApp();return;
   }
   if(a==="workout-finish"){captureWorkoutInputs();openFinish(el.getAttribute("data-title"),el.getAttribute("data-workout"));return;}
@@ -8275,11 +8338,12 @@ document.addEventListener("click",function(ev){
       "Apagar aluno",function(){
       var sid=idv, semail=String(stu.email||"").toLowerCase();
       DB.users=DB.users.filter(function(x){return x.id!==sid;});
-      ["presence","workouts","sessions","bookings","charges","assessments","feedbacks","loads","meals","bodyScans","workoutLogs","onlineSessions","tafResults"]
+      ["presence","workouts","sessions","bookings","charges","assessments","feedbacks","loads","meals","bodyScans","workoutLogs","workoutStarts","onlineSessions","tafResults"]
         .forEach(function(k){DB[k]=(DB[k]||[]).filter(function(x){return x.studentId!==sid;});});
       DB.notifications=(DB.notifications||[]).filter(function(x){return x.userId!==sid;});
       DB.simResults=(DB.simResults||[]).filter(function(x){return x.userId!==sid;});
       DB.simSeen=(DB.simSeen||[]).filter(function(x){return x.userId!==sid;});
+      DB.pushTokens=(DB.pushTokens||[]).filter(function(x){return x.userId!==sid;});
       DB.resets=(DB.resets||[]).filter(function(x){return x.userId!==sid&&String(x.email||"").toLowerCase()!==semail;});
       DB.feedPosts=(DB.feedPosts||[]).filter(function(p){return p.authorId!==sid;});
       DB.feedPosts.forEach(function(p){
@@ -8826,6 +8890,17 @@ document.addEventListener("submit",function(ev){
     ru.whats=val("whats");
     closeModal();toast("Dados de "+ru.name+" atualizados.");renderApp();return;
   }
+  if(form.id==="form-vapid"){
+    ev.preventDefault();
+    if(!session||session.role!=="professor")return;
+    var vk=val("vapidKey");
+    if(vk&&vk.length<40){toast("Essa chave parece curta demais. Cola a chave pública completa do certificado Web Push.");return;}
+    autoData().settings.vapidKey=vk;
+    ui._pushRefreshedFor=null;
+    toast(vk?"Chave VAPID salva. Agora ativa as notificações neste aparelho e pede para os alunos ativarem nos deles."
+      :"Chave VAPID removida.");
+    renderApp();return;
+  }
   if(form.id==="form-finish"){
     ev.preventDefault();
     if(!ui.finishPhoto){toast("Tire ou escolha uma foto para finalizar o treino.");return;}
@@ -8863,6 +8938,11 @@ document.addEventListener("submit",function(ev){
     if(fw&&ui.workoutInputDrafts)fw.exercises.forEach(function(ex,i){
       delete ui.workoutInputDrafts["load-"+fw.id+"-"+i];
       delete ui.workoutInputDrafts["reps-"+fw.id+"-"+i];
+    });
+    (DB.workoutStarts||[]).forEach(function(x){
+      if(x.studentId===session.id&&!x.finishedAt&&
+         (x.workoutTitle===title||(fw&&x.workoutId===fw.id)))
+        x.finishedAt=new Date().toISOString();
     });
     ui.startedWorkoutId=null;stopTimerInterval();
     closeModal();toast("Treino finalizado. Gráficos de carga, volume e esforço atualizados.");renderApp();return;
@@ -10391,11 +10471,12 @@ var AUTO_DEFS=[
   ["falta","Falta na semana","Aluno com 2 ou mais faltas na semana: alerta e mensagem “sentimos tua falta”."],
   ["reposicao","Reposição vencendo","Perto do fim do mês, lembra o aluno que ainda tem reposição para usar."],
   ["treinoNovo","Treino novo não aberto","Treino montado há 2 dias ou mais que o aluno ainda não abriu no app."],
-  ["semTreino","Sem treinar há 7 dias","Aluno há 7 dias ou mais sem finalizar treino: mensagem de reativação."],
+  ["semTreino","Não treinou / parado","Aluno sem finalizar treino há mais dias que o limiar do radar (3, 5 ou 7 dias), parado há 7/14 dias ou atrasado na meta da semana: mensagem de reativação e motivação."],
+  ["naoFinalizou","Começou e não finalizou","Aluno iniciou o treino no app e não finalizou depois de algumas horas: aviso para retomar e fechar o treino."],
   ["avaliacao","Avaliação física vencida","Última avaliação há 30 dias ou mais: lembrete para refazer."],
   ["aniversario","Aniversário do aluno","No dia do aniversário (data cadastrada no aluno), mensagem de parabéns pronta."],
   ["umAno","1 ano de aluno","No aniversário de cadastro no Team Elite, mensagem de agradecimento pronta."],
-  ["avisosAluno","Avisos internos ao aluno","Ao abrir o app, o aluno vê no sino os avisos de vencimento, reposição e avaliação."]
+  ["avisosAluno","Avisos internos ao aluno","Ao abrir o app, o aluno vê no sino motivação (parado, não finalizou, meta da semana, sequência) e os avisos de vencimento, reposição e avaliação."]
 ];
 function autoData(){
   if(!DB.automations||typeof DB.automations!=="object")DB.automations={};
@@ -10403,8 +10484,9 @@ function autoData(){
   if(!a.settings||typeof a.settings!=="object")a.settings={};
   if(!a.sent||typeof a.sent!=="object")a.sent={};
   if(!a.studentNotices||typeof a.studentNotices!=="object")a.studentNotices={};
+  if(!a.profNotices||typeof a.profNotices!=="object")a.profNotices={};
   /* poda registros antigos para a base não crescer sem fim */
-  ["sent","studentNotices"].forEach(function(k){
+  ["sent","studentNotices","profNotices"].forEach(function(k){
     var keys=Object.keys(a[k]);
     if(keys.length>300){
       var limite=Date.now()-370*86400000;
@@ -10556,26 +10638,47 @@ function autoQueue(now){
         push(treinoNovoItem);
       }
     }
-    /* 3b) 7+ dias sem finalizar treino */
-    if(autoOn("semTreino")&&!treinoNovoItem){
-      var meusLogs=DB.workoutLogs.filter(function(l){return l.studentId===st.id;})
-        .sort(function(a,b){return new Date(b.date)-new Date(a.date);});
-      var temTreino=DB.workouts.some(function(w){return w.studentId===st.id;})||
-        DB.sessions.some(function(s2){return s2.studentId===st.id;});
-      var base=meusLogs.length?autoParseDay(meusLogs[0].date):autoParseDay(st.created);
-      if(temTreino&&base){
-        var diasSem=autoDiffDays(base,today);
-        if(diasSem>=7){
-          push({key:"sem-treino:"+st.id+":"+weekKey,type:"semTreino",label:"Sem treino",
-            pillClass:"red",student:st,
-            title:diasSem+" dias sem finalizar treino",
-            detail:meusLogs.length?"Último treino finalizado em "+fmtDate(meusLogs[0].date)+"."
-              :"Ainda não finalizou nenhum treino no app.",
-            message:"Olá, "+nome+"! Aqui é o professor Edlopes, do Team Elite. Faz "+diasSem+
-              " dias que tu não finaliza um treino e sentimos tua falta. Bora retomar? Teu treino está te esperando no app — qualquer dificuldade, me chama que a gente ajusta!",
-            priority:5});
-        }
-      }
+    /* 3b) começou e não finalizou */
+    var act=autoActivity(st,now);
+    if(autoOn("naoFinalizou")&&act.naoFinalizou){
+      push({key:"nao-finalizou:"+st.id+":"+act.openStart.id,type:"naoFinalizou",
+        label:"Não finalizou",pillClass:"red",student:st,
+        title:"Começou e não finalizou",
+        detail:act.motivo,
+        message:"Olá, "+nome+"! Aqui é o professor Edlopes, do Team Elite. Vi que tu começou o treino \u201c"+
+          (act.openStart.workoutTitle||"")+"\u201d e não finalizou no app. Está tudo bem? "+
+          autoFrase("naoFinalizou",st.id+"|"+autoWeekKey(today))+
+          " Me chama se precisar ajustar alguma coisa!",
+        priority:3});
+    }
+    /* 3c) não treinou / parado há um tempo (limiar editável, 7 e 14 dias) */
+    if(autoOn("semTreino")&&!treinoNovoItem&&act.temTreino&&
+       (act.nivel==="atencao"||act.nivel==="parado"||act.nivel==="muitoParado"||act.nivel==="nunca")){
+      var diasRef=act.nivel==="nunca"?act.diasAluno:act.diasSemTreino;
+      push({key:"sem-treino:"+st.id+":"+act.nivel+":"+weekKey,type:"semTreino",
+        label:act.nivel==="atencao"?"Sem treinar":"Parado",
+        pillClass:act.nivel==="atencao"?"gold":"red",student:st,
+        title:act.nivel==="nunca"?"Ainda não finalizou nenhum treino":
+          diasRef+" dias sem finalizar treino",
+        detail:act.motivo,
+        message:"Olá, "+nome+"! Aqui é o professor Edlopes, do Team Elite. "+
+          (act.nivel==="nunca"
+            ?"Teu treino já está montado no app e estou te esperando para o primeiro. "
+            :"Faz "+diasRef+" dias que tu não finaliza um treino e sentimos tua falta. ")+
+          autoFrase("parado",st.id+"|"+weekKey)+
+          " Teu treino está te esperando no app — qualquer dificuldade, me chama que a gente ajusta!",
+        priority:act.nivel==="muitoParado"?2:act.nivel==="parado"?4:6});
+    }
+    /* 3d) meta da semana atrasada (sexta em diante) */
+    if(autoOn("semTreino")&&act.metaAtrasada){
+      push({key:"meta-semana:"+st.id+":"+weekKey,type:"semTreino",
+        label:"Meta da semana",pillClass:"gold",student:st,
+        title:act.feitosSemana+" de "+act.freq+" treinos nesta semana",
+        detail:act.motivo,
+        message:"Olá, "+nome+"! Aqui é o professor Edlopes, do Team Elite. Nesta semana tu fez "+
+          act.feitosSemana+" de "+act.freq+" treinos — ainda dá tempo de fechar a semana completa! "+
+          autoFrase("meta",st.id+"|"+weekKey),
+        priority:6});
     }
     /* 4) avaliação física há 30+ dias (ou nunca, com 30+ dias de aluno) */
     if(autoOn("avaliacao")){
@@ -10655,6 +10758,7 @@ function autoCheckStudentNotices(){
     a.studentNotices[key]=new Date().toISOString();
     notify(st.id,title,body);
     if(DB.notifications[0])DB.notifications[0].autoKey=key;
+    deviceNotify(title,body);
   }
   if(autoOn("cobranca")){
     DB.charges.filter(function(c){
@@ -10691,6 +10795,33 @@ function autoCheckStudentNotices(){
         "Tu ainda tem "+stats.makeupsLeft+(stats.makeupsLeft===1?" reposição":" reposições")+
         " neste mês e o mês está acabando. Marca com o professor!");
   }
+  /* motivação: não finalizou, parado, meta da semana, sequência e retorno */
+  var act=autoActivity(st);
+  var nomeAluno=autoFirstName(st.name);
+  if(autoOn("naoFinalizou")&&act.naoFinalizou){
+    pushNotice("aluno-nao-finalizou:"+act.openStart.id,
+      "Tu começou e não finalizou, "+nomeAluno,
+      "O treino \u201c"+(act.openStart.workoutTitle||"")+"\u201d ficou aberto. "+
+      autoFrase("naoFinalizou",st.id+"|"+autoWeekKey(today))+" Retoma hoje na aba Treino!");
+  }else if(autoOn("semTreino")&&(act.nivel==="atencao"||act.nivel==="parado"||
+      act.nivel==="muitoParado"||act.nivel==="nunca")){
+    var diasRef=act.nivel==="nunca"?act.diasAluno:act.diasSemTreino;
+    pushNotice("aluno-parado:"+act.nivel+":"+autoWeekKey(today),
+      "Sentimos tua falta, "+nomeAluno,
+      (act.nivel==="nunca"?"Teu primeiro treino já está montado no app. "
+        :"Faz "+diasRef+" dias desde o teu último treino. ")+
+      autoFrase("parado",st.id+"|"+autoWeekKey(today)));
+  }else if(autoOn("semTreino")&&act.metaAtrasada){
+    pushNotice("aluno-meta:"+autoWeekKey(today),
+      "Meta da semana ao alcance, "+nomeAluno,
+      "Tu fez "+act.feitosSemana+" de "+act.freq+" treinos nesta semana. "+
+      autoFrase("meta",st.id+"|"+autoWeekKey(today)));
+  }
+  if(act.treinouHoje&&act.sequencia>=2){
+    pushNotice("aluno-sequencia:"+autoLocalISO(today),
+      "Sequência de "+act.sequencia+" dias! 🔥",
+      autoFrase("sequencia",st.id+"|"+autoLocalISO(today)));
+  }
   if(autoOn("avaliacao")){
     var avals=DB.assessments.filter(function(x){return x.studentId===st.id;})
       .sort(function(x,y){return new Date(y.date)-new Date(x.date);});
@@ -10702,6 +10833,461 @@ function autoCheckStudentNotices(){
           :"Tu ainda não fez tua avaliação física. Fala com o professor para marcar.");
   }
 }
+/* ---- radar de alunos: atividade real, risco, motivação e relatório ---- */
+function autoThreshold(){
+  var v=Number(autoData().settings.diasParado);
+  return (v===3||v===5||v===7)?v:3;
+}
+function autoFrases(ctx){
+  var F={
+    parado:["O corpo cobra, mas ele também perdoa quem volta. Hoje é o dia de recomeçar.",
+      "Não precisa ser o treino perfeito — precisa ser o treino de hoje.",
+      "Quem volta depois da pausa mostra mais força do que quem nunca parou.",
+      "Um treino só já muda o rumo da semana. Bora?"],
+    naoFinalizou:["Treino começado é promessa feita pra ti mesmo. Fecha ele hoje.",
+      "Faltou o final, não a força. Retoma e finaliza — tu consegue.",
+      "O mais difícil tu já fez: começou. Agora é só fechar."],
+    meta:["A meta da semana ainda está ao alcance. Um treino de cada vez.",
+      "Consistência vence intensidade: aparece, treina, repete.",
+      "Faltam poucos treinos para fechar a semana do jeito Team Elite."],
+    sequencia:["Sequência forte! É assim que o resultado aparece: todo dia um pouco.",
+      "Tu está construindo um hábito de elite. Não quebra a corrente!",
+      "Disciplina é fazer mesmo sem vontade — e tu está fazendo."],
+    retorno:["Voltou! O Team Elite sentiu tua falta. Agora é manter o ritmo.",
+      "Recomeçar é atitude de quem não desiste. Orgulho de ti!",
+      "Primeiro treino depois da pausa: o mais importante de todos."],
+    emDia:["Ritmo de elite! Mantém que o resultado vem.",
+      "Treino feito, cabeça leve. Amanhã tem mais.",
+      "Constância é o teu superpoder. Segue assim!"]
+  };
+  return F[ctx]||F.emDia;
+}
+function autoFrase(ctx,seed){
+  var arr=autoFrases(ctx), h=0, s=String(seed||"");
+  for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
+  return arr[h%arr.length];
+}
+function autoActivity(st,now){
+  now=now||new Date();
+  var today=autoDayStart(now), weekKey=autoWeekKey(today), monthKey=autoMonthKey(today);
+  var logs=DB.workoutLogs.filter(function(l){return l.studentId===st.id&&l.date;})
+    .sort(function(a,b){return new Date(b.date)-new Date(a.date);});
+  var starts=(DB.workoutStarts||[]).filter(function(x){return x.studentId===st.id&&x.startedAt;})
+    .sort(function(a,b){return new Date(b.startedAt)-new Date(a.startedAt);});
+  var myWorkouts=DB.workouts.filter(function(w){return w.studentId===st.id;});
+  var temTreino=myWorkouts.length>0||DB.sessions.some(function(x){return x.studentId===st.id;});
+  var freq=myWorkouts.reduce(function(m,w){return Math.max(m,Number(w.freq)||0);},0)||null;
+  var pres=presenceOf(st.id);
+  var presencas=pres.filter(function(p){return p.status==="presente";});
+  var lastLog=logs[0]||null;
+  var lastPres=presencas.slice().sort(function(a,b){return String(b.date).localeCompare(String(a.date));})[0]||null;
+  var baseTreino=lastLog?autoParseDay(lastLog.date):null;
+  var diasSemTreino=baseTreino?autoDiffDays(baseTreino,today):null;
+  var baseAluno=autoParseDay(st.created);
+  var diasAluno=baseAluno?autoDiffDays(baseAluno,today):null;
+  var feitosSemana=logs.filter(function(l){return autoWeekKey(autoParseDay(l.date)||today)===weekKey;}).length;
+  var feitosMes=logs.filter(function(l){return String(l.date).slice(0,7)===monthKey;}).length;
+  var faltasSemana=pres.filter(function(p){return p.status==="falta"&&autoWeekKey(autoParseDay(p.date)||today)===weekKey;}).length;
+  var faltasMes=pres.filter(function(p){return p.status==="falta"&&String(p.date).slice(0,7)===monthKey;}).length;
+  var presencasMes=presencas.filter(function(p){return String(p.date).slice(0,7)===monthKey;}).length;
+  /* treino iniciado e não finalizado: aberto há 3h+ sem finalização depois */
+  var openStart=starts.filter(function(x){
+    if(x.finishedAt)return false;
+    return !logs.some(function(l){return new Date(l.date)>=new Date(x.startedAt)&&l.workoutTitle===x.workoutTitle;});
+  })[0]||null;
+  var naoFinalizou=!!openStart&&(now-new Date(openStart.startedAt))>=3*3600000;
+  /* sequência: dias seguidos com treino finalizado, terminando hoje ou ontem */
+  var diasSet={};
+  logs.forEach(function(l){diasSet[autoLocalISO(autoParseDay(l.date)||today)]=true;});
+  var seq=0, cursor=new Date(today);
+  if(!diasSet[autoLocalISO(cursor)])cursor.setDate(cursor.getDate()-1);
+  while(diasSet[autoLocalISO(cursor)]){seq++;cursor.setDate(cursor.getDate()-1);}
+  /* cargas/evolução recentes */
+  var loads=DB.loads.filter(function(l){return l.studentId===st.id&&Number(l.load)>0;})
+    .sort(function(a,b){return new Date(b.date)-new Date(a.date);});
+  var ultimaCarga=loads[0]||null;
+  var maxLoadMes=logs.filter(function(l){return String(l.date).slice(0,7)===monthKey;})
+    .reduce(function(m,l){return Math.max(m,Number(l.maxLoad)||0);},0);
+  var volumeSemana=logs.filter(function(l){return autoWeekKey(autoParseDay(l.date)||today)===weekKey;})
+    .reduce(function(s,l){return s+(Number(l.volume)||0);},0);
+  var dow=(today.getDay()+6)%7; /* segunda=0 ... domingo=6 */
+  var metaAtrasada=!!(freq&&dow>=4&&feitosSemana<freq&&diasSemTreino!==null&&diasSemTreino<autoThreshold());
+  var limiar=autoThreshold();
+  var nivel=null,urgencia=0,motivo="";
+  if(naoFinalizou){
+    nivel="naoFinalizou";urgencia=90;
+    motivo="Começou “"+(openStart.workoutTitle||"o treino")+"” em "+fmtDateTime(openStart.startedAt)+" e não finalizou.";
+  }else if(temTreino&&!lastLog&&diasAluno!==null&&diasAluno>=limiar){
+    nivel="nunca";urgencia=70+diasAluno;
+    motivo="Tem treino montado há "+diasAluno+" dias e ainda não finalizou nenhum no app.";
+  }else if(diasSemTreino!==null&&diasSemTreino>=14){
+    nivel="muitoParado";urgencia=80+diasSemTreino;
+    motivo="Parado há "+diasSemTreino+" dias — último treino em "+fmtDate(lastLog.date)+".";
+  }else if(diasSemTreino!==null&&diasSemTreino>=7){
+    nivel="parado";urgencia=60+diasSemTreino;
+    motivo="Há "+diasSemTreino+" dias sem finalizar treino (último em "+fmtDate(lastLog.date)+").";
+  }else if(diasSemTreino!==null&&diasSemTreino>=limiar){
+    nivel="atencao";urgencia=40+diasSemTreino;
+    motivo="Não treina há "+diasSemTreino+" dias (último treino em "+fmtDate(lastLog.date)+").";
+  }else if(metaAtrasada){
+    nivel="meta";urgencia=30+(freq-feitosSemana);
+    motivo="Semana atrasada: "+feitosSemana+" de "+freq+" treinos feitos e a semana está acabando.";
+  }else if(faltasSemana>=2){
+    nivel="faltas";urgencia=25+faltasSemana;
+    motivo=faltasSemana+" faltas nesta semana.";
+  }
+  return {student:st,logs:logs,lastLog:lastLog,lastPres:lastPres,temTreino:temTreino,
+    freq:freq,diasSemTreino:diasSemTreino,diasAluno:diasAluno,
+    feitosSemana:feitosSemana,feitosMes:feitosMes,totalTreinos:logs.length,
+    faltasSemana:faltasSemana,faltasMes:faltasMes,presencasMes:presencasMes,
+    openStart:openStart,naoFinalizou:naoFinalizou,sequencia:seq,
+    ultimaCarga:ultimaCarga,maxLoadMes:maxLoadMes,volumeSemana:volumeSemana,
+    metaAtrasada:metaAtrasada,nivel:nivel,urgencia:urgencia,motivo:motivo,
+    treinouHoje:diasSemTreino===0};
+}
+function autoRadar(now){
+  return students().map(function(st){return autoActivity(st,now);})
+    .filter(function(a){return a.nivel;})
+    .sort(function(a,b){return b.urgencia-a.urgencia||
+      String(a.student.name).localeCompare(String(b.student.name),"pt-BR");});
+}
+function autoNivelPill(a){
+  var map={naoFinalizou:["red","Não finalizou"],nunca:["red","Nunca finalizou"],
+    muitoParado:["red","Parado há "+a.diasSemTreino+" dias"],
+    parado:["red","Parado há "+a.diasSemTreino+" dias"],
+    atencao:["gold",a.diasSemTreino+" dias sem treinar"],
+    meta:["gold","Meta da semana"],faltas:["gold","Faltas na semana"]};
+  var m=map[a.nivel]||["","Em dia"];
+  return '<span class="pill '+m[0]+'">'+esc(m[1])+'</span>';
+}
+function autoReportText(st,a){
+  a=a||autoActivity(st);
+  var nome=autoFirstName(st.name), linhas=[];
+  linhas.push("Olá, "+nome+"! Aqui é o professor Edlopes, do Team Elite. 💪");
+  linhas.push("");
+  linhas.push("Teu relatório da semana:");
+  if(a.freq)linhas.push("• Treinos nesta semana: "+a.feitosSemana+" de "+a.freq+(a.feitosSemana>=a.freq?" — meta batida! 🎉":""));
+  else linhas.push("• Treinos nesta semana: "+a.feitosSemana);
+  linhas.push("• Treinos no mês: "+a.feitosMes+" (total no app: "+a.totalTreinos+")");
+  if(a.lastLog)linhas.push("• Último treino finalizado: "+fmtDate(a.lastLog.date)+" — “"+(a.lastLog.workoutTitle||"Treino")+"”"+
+    (a.diasSemTreino>0?" (há "+a.diasSemTreino+(a.diasSemTreino===1?" dia":" dias")+")":" (hoje!)"));
+  else linhas.push("• Ainda não finalizou nenhum treino no app.");
+  if(a.naoFinalizou)linhas.push("• Vi que tu começou “"+(a.openStart.workoutTitle||"um treino")+"” e não finalizou — está tudo bem?");
+  if(a.presencasMes||a.faltasMes)linhas.push("• Presenças no mês: "+a.presencasMes+(a.faltasMes?" · faltas: "+a.faltasMes:""));
+  if(a.maxLoadMes>0)linhas.push("• Maior carga do mês: "+a.maxLoadMes+" kg");
+  if(a.ultimaCarga)linhas.push("• Última carga registrada: "+a.ultimaCarga.exercise+" — "+a.ultimaCarga.load+" kg ("+fmtDate(a.ultimaCarga.date)+")");
+  if(a.sequencia>=2)linhas.push("• Sequência: "+a.sequencia+" dias seguidos treinando. 🔥");
+  linhas.push("");
+  var ctx=a.naoFinalizou?"naoFinalizou":(a.nivel==="meta"?"meta":
+    (a.diasSemTreino!==null&&a.diasSemTreino>=autoThreshold())||a.nivel==="nunca"?"parado":
+    a.sequencia>=2?"sequencia":"emDia");
+  linhas.push(autoFrase(ctx,st.id+"|"+autoWeekKey(new Date())));
+  if(ctx==="parado"||ctx==="naoFinalizou")
+    linhas.push("Me chama aqui se precisar ajustar o treino ou o horário — a gente resolve junto. Bora retomar!");
+  else if(ctx==="meta")
+    linhas.push("Ainda dá tempo de fechar a semana. Te espero no próximo treino!");
+  else
+    linhas.push("Segue firme — qualquer dúvida, me chama!");
+  return linhas.join("\n");
+}
+function autoRiskReportsText(){
+  var radar=autoRadar();
+  if(!radar.length)return "";
+  return radar.map(function(a){
+    return "—— "+a.student.name+" ——\n"+autoReportText(a.student,a);
+  }).join("\n\n");
+}
+/* notificação do aparelho (navegador/PWA) quando o aluno permitiu.
+   Sem servidor de push, ela só aparece com o app aberto/em segundo plano
+   no navegador — com o app totalmente fechado, o aviso espera no sino. */
+function deviceNotify(title,body){
+  try{
+    if(typeof Notification!=="undefined"&&Notification.permission==="granted")
+      new Notification(title,{body:body,icon:"assets/icon-192.png"});
+  }catch(e){}
+}
+function autoRadarHTML(){
+  var radar=autoRadar(), limiar=autoThreshold();
+  var html='<h3 style="margin:20px 0 6px">Radar de alunos em risco ('+radar.length+')</h3>'+
+  '<p class="muted small-text" style="margin-bottom:10px">Quem não treinou, começou e não finalizou ou está parado — ordenado por urgência, com o motivo de cada um. Limiar de atenção: aluno sem finalizar treino há '+
+  limiar+' dias ou mais entra no radar.</p>'+
+  '<div class="row" style="margin-bottom:12px"><span class="muted small-text">Limiar:</span>'+
+  [3,5,7].map(function(n){
+    return '<button class="btn small'+(limiar===n?" gold":"")+'" data-action="auto-threshold" data-id="'+n+'" aria-pressed="'+(limiar===n)+'">'+n+' dias</button>';
+  }).join("")+'</div>';
+  if(radar.length){
+    html+='<div class="stack" style="margin-bottom:14px">'+radar.map(function(a){
+      var st=a.student;
+      return '<section class="card stack"><div class="row">'+autoNivelPill(a)+
+      '<div class="grow"><strong>'+esc(st.name)+'</strong>'+
+      '<div class="muted small-text">'+esc(a.motivo)+'</div>'+
+      '<div class="muted small-text">Semana: '+a.feitosSemana+(a.freq?"/"+a.freq:"")+
+      ' treinos · mês: '+a.feitosMes+(a.faltasMes?' · faltas no mês: '+a.faltasMes:"")+'</div></div></div>'+
+      '<div class="row">'+
+      (st.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(st.whats,autoReportText(st,a))+'">Enviar relatório no WhatsApp</a>'
+        :'<span class="pill red">Sem WhatsApp cadastrado</span>')+
+      '<button class="btn gold small" data-action="report-copy" data-id="'+st.id+'">Copiar relatório</button>'+
+      '<button class="btn small" data-action="open-student" data-id="'+st.id+'">Abrir aluno</button>'+
+      '</div></section>';
+    }).join("")+'</div>'+
+    '<div class="row" style="margin-bottom:20px">'+
+    '<button class="btn gold" data-action="report-copy-risk">Copiar relatório de todos em risco ('+radar.length+')</button>'+
+    '<span class="muted small-text">Sem envio em massa: cada relatório vai um a um no WhatsApp do aluno, tu confere e envia.</span></div>';
+  }else{
+    html+='<div class="empty" style="margin-bottom:20px"><strong>Nenhum aluno em risco hoje</strong>Todo mundo treinando dentro do limiar de '+limiar+' dias. Quando alguém parar, não finalizar ou atrasar a meta, aparece aqui.</div>';
+  }
+  return html;
+}
+function autoReportsHTML(){
+  var list=students().map(function(st){return autoActivity(st);})
+    .sort(function(a,b){return b.urgencia-a.urgencia||
+      String(a.student.name).localeCompare(String(b.student.name),"pt-BR");});
+  if(!list.length)return "";
+  return '<h3 style="margin:20px 0 6px">Relatório de cada aluno (WhatsApp)</h3>'+
+  '<p class="muted small-text" style="margin-bottom:12px">Texto pronto com a situação real de cada aluno: treinos da semana e do mês, último treino, dias parado, cargas recentes e uma frase de motivação. Um toque abre o WhatsApp do aluno com o texto pronto — tu confere e envia.</p>'+
+  '<div class="stack" style="margin-bottom:20px">'+list.map(function(a){
+    var st=a.student, txt=autoReportText(st,a);
+    return '<section class="card stack"><div class="row">'+
+    (a.nivel?autoNivelPill(a):'<span class="pill green">Em dia</span>')+
+    '<div class="grow"><strong>'+esc(st.name)+'</strong>'+
+    '<div class="muted small-text">'+esc(a.motivo||("Último treino "+(a.lastLog?fmtDate(a.lastLog.date):"—")+" · semana "+a.feitosSemana+(a.freq?"/"+a.freq:"")))+'</div></div></div>'+
+    '<div class="auto-msg">'+esc(txt)+'</div>'+
+    '<div class="row">'+
+    (st.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(st.whats,txt)+'">Enviar relatório no WhatsApp</a>'
+      :'<span class="pill red">Sem WhatsApp cadastrado</span>'+
+       '<button class="btn small" data-action="open-student" data-id="'+st.id+'">Abrir aluno</button>')+
+    '<button class="btn gold small" data-action="report-copy" data-id="'+st.id+'">Copiar relatório</button>'+
+    '</div></section>';
+  }).join("")+'</div>';
+}
+function autoHomeRadarHTML(){
+  var radar=autoRadar();
+  if(!radar.length)return "";
+  var top=radar.slice(0,3).map(function(a){
+    return esc(autoFirstName(a.student.name))+" ("+esc(a.motivo.replace(/\.$/,"").toLowerCase())+")";
+  }).join(" · ");
+  return '<section class="card" style="margin-top:14px"><div class="row"><span class="pill red">Radar</span>'+
+  '<div class="grow"><strong>'+radar.length+(radar.length===1?" aluno em risco hoje":" alunos em risco hoje")+'</strong>'+
+  '<div class="muted small-text">'+top+(radar.length>3?" · e mais "+(radar.length-3):"")+'</div></div>'+
+  '<button class="btn gold small" data-action="mais-automacoes">Ver radar e relatórios</button></div></section>';
+}
+function autoStudentMotivationHTML(){
+  if(!session||session.role!=="aluno")return "";
+  var a=autoActivity(session), nome=autoFirstName(session.name);
+  var titulo,corpo,ctx;
+  if(a.naoFinalizou){ctx="naoFinalizou";titulo="Tu começou e não finalizou, "+nome;
+    corpo="O treino “"+(a.openStart.workoutTitle||"")+"” ficou aberto desde "+fmtDateTime(a.openStart.startedAt)+". Retoma e finaliza hoje — o professor está torcendo por ti.";}
+  else if(a.nivel==="nunca"){ctx="parado";titulo="Teu primeiro treino te espera, "+nome;
+    corpo="Tua ficha já está montada no app. O primeiro passo é o mais importante — bora fazer hoje?";}
+  else if(a.diasSemTreino!==null&&a.diasSemTreino>=autoThreshold()){ctx="parado";
+    titulo="Sentimos tua falta, "+nome;
+    corpo="Faz "+a.diasSemTreino+" dias desde o teu último treino ("+fmtDate(a.lastLog.date)+"). Teu treino está te esperando — volta hoje, do teu jeito.";}
+  else if(a.metaAtrasada){ctx="meta";titulo="Meta da semana ao alcance, "+nome;
+    corpo="Tu fez "+a.feitosSemana+" de "+a.freq+" treinos nesta semana. Ainda dá tempo de fechar a semana completa!";}
+  else if(a.treinouHoje&&a.sequencia>=2){ctx="sequencia";titulo="Sequência de "+a.sequencia+" dias, "+nome+"! 🔥";
+    corpo="Treino de hoje finalizado e a corrente continua. É assim que o resultado vem.";}
+  else if(a.treinouHoje){ctx="emDia";titulo="Treino de hoje feito, "+nome+"! 💪";
+    corpo="Semana: "+a.feitosSemana+(a.freq?" de "+a.freq:"")+" treinos. Descansa, come bem e amanhã tem mais.";}
+  else{ctx=a.sequencia>=2?"sequencia":"emDia";titulo="Bora treinar hoje, "+nome+"?";
+    corpo=(a.lastLog?"Último treino em "+fmtDate(a.lastLog.date)+". ":"")+
+      "Semana: "+a.feitosSemana+(a.freq?" de "+a.freq:"")+" treinos feitos.";}
+  var frase=autoFrase(ctx,session.id+"|"+autoLocalISO(new Date()));
+  var perm="";
+  try{
+    if(typeof Notification!=="undefined"){
+      if(Notification.permission==="default")
+        perm='<button class="btn gold small" data-action="notif-permission">Ativar notificações no aparelho</button>'+
+        '<span class="muted small-text">Para o app te avisar mesmo fora da tela do treino. Se não quiser, é só não ativar.</span>';
+      else if(Notification.permission==="granted")
+        perm='<span class="pill green">Notificações do aparelho ativadas</span>';
+      else
+        perm='<span class="muted small-text">Notificações do aparelho desativadas — os avisos continuam aqui no sino do app.</span>';
+    }
+  }catch(e){}
+  return '<section class="card stack" style="margin-top:14px"><div class="row"><span class="pill gold">Team Elite</span>'+
+  '<div class="grow"><strong>'+esc(titulo)+'</strong>'+
+  '<div class="muted small-text">'+esc(corpo)+'</div></div></div>'+
+  '<p style="margin:0">“'+esc(frase)+'”</p>'+
+  (perm?'<div class="row">'+perm+'</div>':"")+'</section>';
+}
+/* professor: aviso no sino quando aluno entra em risco (uma vez por ciclo) */
+function autoCheckProfessorNotices(){
+  if(!session||session.role!=="professor")return;
+  var today=autoDayStart(new Date());
+  var guard=session.id+"|"+autoLocalISO(today);
+  if(ui._autoProfGuard===guard)return;
+  ui._autoProfGuard=guard;
+  var a=autoData();
+  autoRadar().forEach(function(act){
+    if(act.nivel==="atencao"||act.nivel==="meta"||act.nivel==="faltas")return;
+    var key="prof-risco:"+act.student.id+":"+act.nivel+":"+
+      (act.nivel==="naoFinalizou"?act.openStart.id:autoWeekKey(today));
+    if(a.profNotices[key])return;
+    a.profNotices[key]=new Date().toISOString();
+    notify(session.id,"Aluno em risco: "+act.student.name,
+      act.motivo+" Abre Automações para ver o radar e mandar o relatório no WhatsApp.");
+    if(DB.notifications[0])DB.notifications[0].autoKey=key;
+  });
+}
+/* ---- push de verdade (FCM Web Push): preparado, falta ligar no console ----
+   O app registra o service worker (assets/firebase-messaging-sw.js), pede
+   permissão, obtém o token FCM deste aparelho e salva no documento do
+   próprio usuário (DB.pushTokens, sincroniza como o resto). Para o aviso
+   chegar com o app fechado falta o professor, no console do Firebase:
+   ativar o Cloud Messaging, gerar o certificado Web Push (chave VAPID) e
+   colar a chave aqui, e ligar a Cloud Functions agendada (plano Blaze)
+   que lê treinos/paradas e dispara. Sem isso, o aviso é ao abrir o app. */
+function pushVapidKey(){
+  var k=String(autoData().settings.vapidKey||"").trim();
+  return k.length>=40?k:"";
+}
+function pushSupported(){
+  return typeof Notification!=="undefined"&&"serviceWorker" in navigator&&
+    typeof PushManager!=="undefined";
+}
+function pushMyTokens(){
+  if(!session)return [];
+  return (DB.pushTokens||[]).filter(function(t){return t.userId===session.id;});
+}
+function pushSaveToken(token){
+  if(!session||!token)return;
+  if(!Array.isArray(DB.pushTokens))DB.pushTokens=[];
+  var agora=new Date().toISOString();
+  var existente=DB.pushTokens.filter(function(t){return t.token===token;})[0];
+  if(existente){existente.userId=session.id;existente.updatedAt=agora;}
+  else DB.pushTokens.push({id:id(),userId:session.id,token:token,
+    device:String(navigator.userAgent||"").slice(0,120),createdAt:agora,updatedAt:agora});
+  /* no máximo 5 aparelhos por usuário */
+  var meus=pushMyTokens().sort(function(a,b){
+    return String(b.updatedAt).localeCompare(String(a.updatedAt));});
+  if(meus.length>5){
+    var manter={}; meus.slice(0,5).forEach(function(t){manter[t.id]=true;});
+    DB.pushTokens=DB.pushTokens.filter(function(t){
+      return t.userId!==session.id||manter[t.id];});
+  }
+  scheduleSave();
+}
+function pushRegisterSW(){
+  var cfg=fb.config||{};
+  var qs=["apiKey","authDomain","projectId","messagingSenderId","appId"]
+    .filter(function(k){return cfg[k];})
+    .map(function(k){return k+"="+encodeURIComponent(cfg[k]);}).join("&");
+  /* raiz do site publicado (pacote GitHub) ou assets/ (prévia do app) */
+  return navigator.serviceWorker.register("firebase-messaging-sw.js?"+qs)
+    .catch(function(){
+      return navigator.serviceWorker.register("assets/firebase-messaging-sw.js?"+qs);
+    });
+}
+function pushGetToken(){
+  var vapid=pushVapidKey();
+  if(!vapid||!pushSupported()||typeof firebase==="undefined"||!firebase.messaging)
+    return Promise.resolve(null);
+  return pushRegisterSW().then(function(reg){
+    return firebase.messaging().getToken({vapidKey:vapid,serviceWorkerRegistration:reg});
+  }).then(function(token){
+    if(token)pushSaveToken(token);
+    return token||null;
+  });
+}
+function pushActivate(){
+  if(!pushSupported()){
+    toast("Este navegador não suporta notificações push. Os avisos continuam no sino do app.");
+    return;
+  }
+  Notification.requestPermission().then(function(res){
+    if(res!=="granted"){
+      toast("Sem problema: os avisos continuam no sino do app, ao abrir.");
+      renderApp();return;
+    }
+    if(!pushVapidKey()){
+      toast(session&&session.role==="professor"
+        ?"Permissão ativada. Agora gera a chave VAPID no Firebase e cola aqui embaixo para registrar o aparelho."
+        :"Permissão ativada neste aparelho. Falta o professor ligar a chave do Firebase para o aviso chegar com o app fechado — por enquanto, confira o sino ao abrir.");
+      renderApp();return;
+    }
+    pushGetToken().then(function(token){
+      toast(token?"Notificações ativadas e aparelho registrado. Quando o envio for ligado no Firebase, o aviso chega mesmo com o app fechado."
+        :"Permissão ativada, mas não consegui registrar o aparelho agora. Confira a internet e tente de novo.");
+      renderApp();
+    }).catch(function(){
+      toast("Permissão ativada, mas o registro falhou. Confira se a chave VAPID colada é a do certificado Web Push deste projeto.");
+      renderApp();
+    });
+  }).catch(function(){
+    toast("Não foi possível pedir a permissão aqui. Os avisos ficam no sino do app.");
+  });
+}
+/* ao abrir logado, se já permitiu e a chave existe, renova o token sozinho */
+function pushAutoRefresh(){
+  if(!session||ui._pushRefreshedFor===session.id)return;
+  ui._pushRefreshedFor=session.id;
+  try{
+    if(pushSupported()&&Notification.permission==="granted"&&pushVapidKey()){
+      pushGetToken().catch(function(){});
+      if(typeof firebase!=="undefined"&&firebase.messaging&&!ui._pushFgBound){
+        ui._pushFgBound=true;
+        firebase.messaging().onMessage(function(payload){
+          var n=(payload&&payload.notification)||{};
+          if(n.title)toast(n.title+(n.body?" — "+n.body:""));
+        });
+      }
+    }
+  }catch(e){}
+}
+function viewPush(){
+  var isProf=session.role==="professor";
+  var vapid=pushVapidKey();
+  var perm=typeof Notification!=="undefined"?Notification.permission:"unsupported";
+  var meus=pushMyTokens();
+  var alunosComToken=isProf?students().filter(function(st){
+    return (DB.pushTokens||[]).some(function(t){return t.userId===st.id;});}).length:0;
+  function linha(ok,titulo,texto){
+    return '<div class="list-row"><span class="pill '+(ok?"green":"gold")+'">'+(ok?"Pronto":"Falta")+'</span>'+
+    '<div class="grow"><strong>'+esc(titulo)+'</strong><div class="muted small-text">'+texto+'</div></div></div>';
+  }
+  var html=backHead("Notificações push")+
+  '<section class="card stack" style="margin-bottom:14px">'+
+    '<div><h3>Aviso no celular, mesmo com o app fechado</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">O app já está preparado para push de verdade pelo <strong>Firebase Cloud Messaging</strong>: service worker de segundo plano, registro do aparelho e token salvo na conta de cada um. '+
+    (vapid?"A chave do Firebase já foi colada — é só cada um ativar neste aparelho."
+          :"Falta ligar no console do Firebase (passo a passo abaixo). Até lá, o aviso aparece no sino quando a pessoa abre o app.")+'</p></div>'+
+    '<div class="list-rows">'+
+    linha(pushSupported(),"Aparelho suporta push",
+      pushSupported()?"Este navegador/aparelho aceita notificação push.":"Este navegador não suporta push — use o Chrome (Android) ou instale o app na tela inicial (iPhone: Safari &gt; Compartilhar &gt; Adicionar à Tela de Início).")+
+    linha(perm==="granted","Permissão neste aparelho",
+      perm==="granted"?"Notificações permitidas aqui.":perm==="denied"?"Permissão negada neste aparelho — para mudar, abre as configurações do navegador/site e permite notificações. Os avisos continuam no sino.":"Toque no botão abaixo para permitir.")+
+    linha(meus.length>0,"Aparelho registrado (token FCM)",
+      meus.length?meus.length+" aparelho(s) registrado(s) na tua conta. O token fica salvo no teu documento, ninguém mais vê."
+        :vapid?"Permita as notificações para registrar este aparelho.":"O registro acontece depois que a chave VAPID for colada"+(isProf?" aqui embaixo.":" pelo professor."))+
+    (isProf?linha(!!vapid,"Chave VAPID (certificado Web Push)",
+      vapid?"Chave colada e salva. Os alunos já podem ativar nos aparelhos deles."
+        :"Ainda não colada. Gera no console do Firebase (passo 2 abaixo) e cola no campo — sem inventar chave."):"")+
+    '</div>'+
+    (perm!=="granted"||!meus.length
+      ?'<button class="btn primary block" data-action="notif-permission">Ativar notificações neste aparelho</button>'
+      :'<div class="ok"><strong>Tudo certo neste aparelho.</strong> '+(vapid?"Quando o envio agendado for ligado no Firebase, o aviso de treino chega mesmo com o app fechado.":"Falta só a chave/envio no Firebase para chegar com o app fechado.")+'</div>')+
+    (isProf?'<p class="muted small-text">Alunos com aparelho já registrado: <strong>'+alunosComToken+' de '+students().length+'</strong>. Cada aluno ativa no aparelho dele em Mais &gt; Notificações push.</p>':"")+
+  '</section>';
+  if(isProf){
+    html+='<section class="card stack" style="margin-bottom:14px">'+
+    '<div><h3>Chave VAPID do Firebase</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Cola aqui a chave pública do certificado Web Push gerada no teu projeto. Ela fica salva e sincronizada para os alunos registrarem os aparelhos. Não é senha e não ativa cobrança nenhuma.</p></div>'+
+    '<form id="form-vapid"><label>Chave pública VAPID<input name="vapidKey" value="'+esc(vapid)+'" placeholder="Ex.: BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" autocomplete="off"></label>'+
+    '<button class="btn gold block" type="submit">Salvar chave VAPID</button></form></section>'+
+    '<section class="card stack">'+
+    '<div><h3>Passo a passo no Firebase (só o professor faz, uma vez)</h3></div>'+
+    '<ol class="muted" style="margin:0;padding-left:20px;line-height:1.7">'+
+    '<li>Abre o <strong>console do Firebase</strong> no projeto do Team Elite e confirma que o <strong>Cloud Messaging</strong> está ativado (menu lateral &gt; Messaging).</li>'+
+    '<li>Vai em <strong>Configurações do projeto &gt; Cloud Messaging &gt; Certificados Web Push</strong> e clica em <strong>Gerar par de chaves</strong>. Copia a <strong>chave pública</strong> (é a VAPID) e cola no campo acima, aqui no app.</li>'+
+    '<li>Cada aluno (e tu) abre o app e toca em <strong>Mais &gt; Notificações push &gt; Ativar notificações neste aparelho</strong>. O token de cada aparelho fica salvo sozinho na conta dele.</li>'+
+    '<li>Para o <strong>envio automático</strong> (treino não feito, não finalizado, aluno parado), liga uma <strong>Cloud Function agendada</strong> no Firebase: ela lê os treinos/paradas e os tokens salvos e dispara o push nos horários combinados. <strong>Cloud Functions exige o plano Blaze</strong> (paga só o que usar — para uma turma, o custo tende a ser centavos ou zero dentro da cota, mas é uma decisão tua no console; nada foi ativado por aqui).</li>'+
+    '<li>Sem a etapa 4, o push fica registrado mas <strong>nada é enviado com o app fechado</strong>: o aviso continua aparecendo no sino ao abrir o app, e a fila do WhatsApp em Automações segue funcionando como hoje.</li>'+
+    '</ol>'+
+    '<p class="muted small-text">Quando quiser, me chama que eu monto a Cloud Function agendada contigo, com os horários e textos dos avisos.</p>'+
+    '</section>';
+  }
+  return html;
+}
 function viewAutomacoes(){
   var fila=autoQueue();
   var semAniversario=students().filter(function(s){
@@ -10710,8 +11296,8 @@ function viewAutomacoes(){
   var html=backHead("Automações")+
   '<section class="card stack" style="margin-bottom:14px">'+
     '<div><h3>Disparo de um toque</h3>'+
-    '<p class="muted small-text" style="margin-top:4px">O app monta sozinho a fila do dia com os dados reais dos alunos e a mensagem pronta de cada um. Tu toca em <strong>Enviar no WhatsApp</strong>, confirma o envio no teu WhatsApp e depois em <strong>Marcar como avisado</strong> para não repetir no mesmo ciclo. O aluno também recebe o aviso dentro do app, no sino, ao abrir.</p></div>'+
-    '<div class="warn" role="note"><strong>Próxima etapa:</strong> o disparo 100% automático, sem tu apertar nada, é pela <strong>API oficial do WhatsApp (Meta)</strong> com um servidor — ainda não está ligado. Nesta etapa nada é enviado sozinho com o app fechado.</div>'+
+    '<p class="muted small-text" style="margin-top:4px">O app monta sozinho a fila do dia com os dados reais dos alunos e a mensagem pronta de cada um. Tu toca em <strong>Enviar no WhatsApp</strong>, confirma o envio no teu WhatsApp e depois em <strong>Marcar como avisado</strong> para não repetir no mesmo ciclo. O aluno também recebe o aviso dentro do app, no sino, ao abrir — e, se ele ativar as notificações no aparelho dele, o aviso aparece na tela do celular com o app aberto ou em segundo plano.</p></div>'+
+    '<div class="warn" role="note"><strong>Limite honesto:</strong> sem um servidor de push, nada é enviado sozinho com o app totalmente fechado — nem WhatsApp, nem notificação no celular do aluno. O aviso espera no sino e aparece quando ele abre o app. O disparo 100% automático é pela <strong>API oficial do WhatsApp (Meta)</strong> com um servidor — ainda não está ligado.</div>'+
   '</section>';
   html+='<h3 style="margin-bottom:12px">Para enviar hoje ('+fila.length+')</h3>';
   if(fila.length){
@@ -10732,7 +11318,7 @@ function viewAutomacoes(){
         '</div></section>';
     }).join("")+'</div>';
   }else{
-    html+='<div class="empty" style="margin-bottom:20px"><strong>Nada para enviar hoje</strong>Quando vencer um plano, acumular falta, passar 7 dias sem treino ou chegar um aniversário, a mensagem pronta aparece aqui.</div>';
+    html+='<div class="empty" style="margin-bottom:20px"><strong>Nada para enviar hoje</strong>Quando vencer um plano, acumular falta, o aluno parar de treinar, não finalizar um treino ou chegar um aniversário, a mensagem pronta aparece aqui.</div>';
   }
   var hojeISO=autoLocalISO(new Date());
   var avisadosHoje=Object.keys(autoData().sent).filter(function(k){
@@ -10750,6 +11336,7 @@ function viewAutomacoes(){
       '<button class="btn small" data-action="auto-unmark" data-key="'+esc(k)+'">Desfazer</button></div>';
     }).join("")+'</div>';
   }
+  html+=autoRadarHTML()+autoReportsHTML();
   html+='<h3 style="margin-bottom:12px">Liga e desliga</h3>'+
   '<p class="muted small-text" style="margin-bottom:12px">Vale para a fila do dia e para os avisos internos do aluno. Fica salvo e sincronizado no Firebase.</p>'+
   '<div class="list-rows">'+AUTO_DEFS.map(function(d){
@@ -11073,8 +11660,8 @@ var SEC_RECORD_OWNER={
   presence:"studentId",workouts:"studentId",sessions:"studentId",
   bookings:"studentId",charges:"studentId",assessments:"studentId",
   feedbacks:"studentId",loads:"studentId",meals:"studentId",
-  bodyScans:"studentId",workoutLogs:"studentId",onlineSessions:"studentId",
-  tafResults:"studentId",simResults:"userId",simSeen:"userId"
+  bodyScans:"studentId",workoutLogs:"studentId",workoutStarts:"studentId",onlineSessions:"studentId",
+  tafResults:"studentId",simResults:"userId",simSeen:"userId",pushTokens:"userId"
 };
 var SEC_RECORD_KEYS=Object.keys(SEC_RECORD_OWNER);
 function secClone(v){return v==null?v:JSON.parse(JSON.stringify(v));}
@@ -11087,8 +11674,8 @@ function secCanon(v){
 function secEmptyDB(){
   return {users:[],presence:[],workouts:[],sessions:[],bookings:[],plans:[],
     charges:[],assessments:[],notifications:[],feedbacks:[],resets:[],
-    loads:[],meals:[],bodyScans:[],workoutLogs:[],onlineSessions:[],
-    feedPosts:[],tafResults:[],simResults:[],simSeen:[],concursosExtra:[],
+    loads:[],meals:[],bodyScans:[],workoutLogs:[],workoutStarts:[],onlineSessions:[],
+    feedPosts:[],tafResults:[],simResults:[],simSeen:[],pushTokens:[],concursosExtra:[],
     customExercises:[],customWorkoutModels:[],
     automations:{settings:{},sent:{},studentNotices:{}},
     fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],
@@ -11101,7 +11688,7 @@ function normalizeDB(db){
     if(Array.isArray(out[k])){if(Array.isArray(db[k]))out[k]=db[k];}
   });
   if(db.automations&&typeof db.automations==="object"){
-    ["settings","sent","studentNotices"].forEach(function(k){
+    ["settings","sent","studentNotices","profNotices"].forEach(function(k){
       if(db.automations[k]&&typeof db.automations[k]==="object")
         out.automations[k]=db.automations[k];
     });
@@ -12752,7 +13339,8 @@ function downloadReadyIndex(){
     assetBytes("assets/scene-concursos.jpg",null).catch(function(){return null;}),
     assetBytes("assets/scene-alimentacao.jpg",null).catch(function(){return null;}),
     assetBytes("assets/abertura.mp4",null).catch(function(){return null;}),
-    assetBytes("assets/abertura-poster.jpg",null).catch(function(){return null;})
+    assetBytes("assets/abertura-poster.jpg",null).catch(function(){return null;}),
+    assetBytes("assets/firebase-messaging-sw.js",null).catch(function(){return null;})
   ]).then(function(partes){
     var files=[
       {name:"index.html",data:textBytes(html)},
@@ -12768,7 +13356,8 @@ function downloadReadyIndex(){
       .forEach(function(nome,i){
         if(partes[6+i])files.push({name:"assets/"+nome+".jpg",data:partes[6+i]});
       });
-    [["assets/abertura.mp4",12],["assets/abertura-poster.jpg",13]]
+    [["assets/abertura.mp4",12],["assets/abertura-poster.jpg",13],
+     ["assets/firebase-messaging-sw.js",14],["firebase-messaging-sw.js",14]]
       .forEach(function(par){if(partes[par[1]])files.push({name:par[0],data:partes[par[1]]});});
     var blob=zipStoreBlob(files);
     var url=URL.createObjectURL(blob),link=document.createElement("a");
