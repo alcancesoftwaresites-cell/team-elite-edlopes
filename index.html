@@ -12527,6 +12527,45 @@ function secSplit(db,ctx,prevDocs){
   });
   return docs;
 }
+/* Identidade de um registro para juntar cópias sem duplicar nem perder:
+   dono + id (ids são gerados por timestamp, únicos entre aparelhos). */
+function secRecordKey(rec,field){
+  if(!rec||rec.id==null)return null;
+  return String(rec[field]==null?"":rec[field])+"|"+String(rec.id);
+}
+/* Junção em 3 vias de uma lista de registros (presença, cargas, check-ins
+   etc.) antes de gravar: o que chegou do servidor depois da última leitura
+   (baseline) entra, o que foi apagado aqui continua apagado e o que foi
+   apagado lá só some se aqui ninguém mexeu. Sem isso, gravar a partir de
+   uma cópia velha sobrescrevia o documento inteiro do aluno e a presença
+   anotada em outro aparelho (ou no check-in dele) sumia. */
+function secMergeRecordArrays(local,remote,baseline,field){
+  local=Array.isArray(local)?local:[];
+  remote=Array.isArray(remote)?remote:[];
+  baseline=Array.isArray(baseline)?baseline:[];
+  var baseByKey={},remoteByKey={},localKeys={};
+  baseline.forEach(function(r){var k=secRecordKey(r,field);if(k)baseByKey[k]=r;});
+  remote.forEach(function(r){var k=secRecordKey(r,field);if(k)remoteByKey[k]=r;});
+  var out=[];
+  local.forEach(function(r){
+    var k=secRecordKey(r,field);
+    if(k){
+      localKeys[k]=true;
+      /* apagado no servidor e sem edição local: a exclusão vale */
+      if(baseByKey[k]&&!remoteByKey[k]&&
+        secCanon(r)===secCanon(baseByKey[k]))return;
+    }
+    out.push(r);
+  });
+  remote.forEach(function(r){
+    var k=secRecordKey(r,field);
+    if(!k||localKeys[k])return;
+    /* já estava na baseline e não está no local: foi apagado aqui */
+    if(baseByKey[k])return;
+    out.push(secClone(r));
+  });
+  return out;
+}
 /* parts: {profiles:{uid:data}, userdata:{uid:data}, professorData, shared,
    feed:{id:data}, notifications:{id:data}, meta}
    ctx: {authUid, legacyId, role} */
@@ -12546,6 +12585,86 @@ function secAssemble(parts,ctx){
   var users=Object.keys(byLegacy).map(function(k){
     return secUserFromProfile(byLegacy[k].profile,byLegacy[k].authUid);
   });
+  /* Aluno cadastrado pelo professor (perfil provisório legacy-*, com
+     presença e treinos) que depois criou a própria conta pelo "Novo
+     aluno" virava DOIS alunos com o mesmo e-mail: o histórico ficava no
+     provisório e a conta nova aparecia sem presença nenhuma. Junta os
+     dois num só (vale a conta definitiva) e remap os registros do
+     provisório para ele; na gravação seguinte o documento consolidado
+     substitui os duplicados. */
+  var remapOwner={};
+  (function(){
+    /* Mesmo aluno duplicado é reconhecido pelo e-mail igual OU pelo
+       mesmo nome + mesmo WhatsApp (cadastro antigo com um e-mail e
+       conta nova com outro — foi assim que a presença da Dani e da
+       Geisi ficou presa no cadastro antigo). Nome sozinho não junta
+       ninguém: precisa do WhatsApp igual junto. */
+    function normName(s){
+      return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+        .trim().toLowerCase().replace(/\s+/g," ");
+    }
+    function whatsKey(s){
+      var d=String(s||"").replace(/\D/g,"");
+      return d.length>=10?d.slice(-11):"";
+    }
+    var parent={};
+    function find(x){return parent[x]===x?x:(parent[x]=find(parent[x]));}
+    users.forEach(function(u){if(u.role==="aluno")parent[u.id]=u.id;});
+    var byKey={};
+    users.forEach(function(u){
+      if(u.role!=="aluno")return;
+      var keys=[];
+      var em=String(u.email||"").trim().toLowerCase();
+      if(em)keys.push("email:"+em);
+      var wk=whatsKey(u.whats),nm=normName(u.name);
+      if(wk&&nm)keys.push("nomewhats:"+nm+"|"+wk);
+      keys.forEach(function(k){
+        if(byKey[k]==null)byKey[k]=u.id;
+        else{
+          var ra=find(byKey[k]),rb=find(u.id);
+          if(ra!==rb)parent[rb]=ra;
+        }
+      });
+    });
+    var groups={};
+    users.forEach(function(u){
+      if(u.role!=="aluno")return;
+      var r=find(u.id);
+      if(!groups[r])groups[r]=[];
+      groups[r].push(u);
+    });
+    var drop={};
+    Object.keys(groups).forEach(function(gk){
+      var group=groups[gk];
+      if(group.length<2)return;
+      var definitive=group.filter(function(u){
+        return !/^legacy-/.test(String(u.authUid||""));});
+      /* dois logins definitivos com o mesmo e-mail não se juntam */
+      if(definitive.length>1)return;
+      var canon=definitive[0]||group.slice().sort(function(a,b){
+        return a.id-b.id;})[0];
+      group.forEach(function(u){
+        if(u===canon)return;
+        /* professor diferente e conhecido dos dois lados: não junta */
+        if(u.teacherId!=null&&canon.teacherId!=null&&
+          u.teacherId!==canon.teacherId)return;
+        remapOwner[u.id]=canon.id;
+        drop[u.id]=true;
+        ["name","whats","goal","cpf","birthdate"].forEach(function(f){
+          if(!canon[f]&&u[f])canon[f]=u[f];});
+        if(canon.teacherId==null&&u.teacherId!=null)
+          canon.teacherId=u.teacherId;
+        canon.presencial=!!(canon.presencial||u.presencial);
+        if(Array.isArray(u.achSeen)){
+          var seen={};
+          canon.achSeen=(canon.achSeen||[]).concat(u.achSeen)
+            .filter(function(x){if(seen[x])return false;seen[x]=true;return true;});
+        }
+      });
+    });
+    if(Object.keys(drop).length)
+      users=users.filter(function(u){return !drop[u.id];});
+  })();
   users.sort(function(a,b){
     var ra=a.role==="professor"?0:1, rb=b.role==="professor"?0:1;
     if(ra!==rb)return ra-rb;
@@ -12565,17 +12684,66 @@ function secAssemble(parts,ctx){
         birthdate:"",teacherId:null,isAdm:true,created:""});
   }
   var userdata=parts.userdata||{};
-  var ownerOrder=users.map(function(u){return u.id;});
-  var seenOwner={};
-  ownerOrder.forEach(function(legacyId){
-    var entry=byLegacy[legacyId];
-    var doc=entry?userdata[entry.authUid]:null;
-    if(!doc)return;
-    seenOwner[legacyId]=true;
-    SEC_RECORD_KEYS.forEach(function(k){
-      var arr=(doc.records&&doc.records[k])||[];
-      db[k]=db[k].concat(secClone(arr));
+  /* Documento provisório sem perfil provisório (só userdata/legacy-*):
+     pelo e-mail gravado nele, os registros são do aluno definitivo. */
+  (function(){
+    var byEmailUser={};
+    users.forEach(function(u){
+      if(u.role!=="aluno")return;
+      var em=String(u.email||"").trim().toLowerCase();
+      if(em&&!byEmailUser[em])byEmailUser[em]=u;
     });
+    Object.keys(userdata).forEach(function(uidKey){
+      var doc=userdata[uidKey];
+      if(!doc||doc.legacyId==null)return;
+      var em=String(doc.email||"").trim().toLowerCase();
+      var u=em?byEmailUser[em]:null;
+      if(u&&u.id!==doc.legacyId&&remapOwner[doc.legacyId]==null)
+        remapOwner[doc.legacyId]=u.id;
+    });
+  })();
+  /* Junta TODOS os documentos de registros que chegaram, não só o do
+     perfil escolhido: presença anotada no documento provisório
+     (userdata/legacy-*) ou num documento que a consulta por professor
+     não trouxe continuava no Firebase, mas fora da tela — e a gravação
+     seguinte apagava o duplicado de vez. Documento definitivo entra
+     primeiro (a versão dele vence no dedupe) e registro repetido
+     (mesmo dono + id) conta uma vez só. */
+  var seenRecord={};
+  SEC_RECORD_KEYS.forEach(function(k){seenRecord[k]={};});
+  function addRecords(records){
+    if(!records)return;
+    SEC_RECORD_KEYS.forEach(function(k){
+      var arr=records[k];
+      if(!Array.isArray(arr))return;
+      var field=SEC_RECORD_OWNER[k];
+      arr.forEach(function(rec){
+        if(!rec||typeof rec!=="object")return;
+        var copy=secClone(rec);
+        if(remapOwner[copy[field]]!=null)copy[field]=remapOwner[copy[field]];
+        var key=secRecordKey(copy,field);
+        if(key){
+          if(seenRecord[k][key])return;
+          seenRecord[k][key]=true;
+        }
+        db[k].push(copy);
+      });
+    });
+  }
+  var docOrder=[];
+  users.forEach(function(u){
+    if(u.authUid&&userdata[u.authUid]&&docOrder.indexOf(u.authUid)<0)
+      docOrder.push(u.authUid);
+  });
+  Object.keys(userdata).sort(function(a,b){
+    var la=/^legacy-/.test(a)?1:0,lb=/^legacy-/.test(b)?1:0;
+    return la-lb||String(a).localeCompare(String(b));
+  }).forEach(function(uidKey){
+    if(docOrder.indexOf(uidKey)<0)docOrder.push(uidKey);
+  });
+  docOrder.forEach(function(uidKey){
+    var doc=userdata[uidKey];
+    if(doc)addRecords(doc.records);
   });
   if(parts.professorData){
     var pd=parts.professorData;
@@ -12583,10 +12751,7 @@ function secAssemble(parts,ctx){
     if(pd.automations)db.automations=secClone(pd.automations);
     db.customWorkoutModels=secClone(pd.customWorkoutModels||[]);
     db.resets=secClone(pd.resets||[]);
-    var orph=pd.orphanRecords||{};
-    SEC_RECORD_KEYS.forEach(function(k){
-      if(Array.isArray(orph[k]))db[k]=db[k].concat(secClone(orph[k]));
-    });
+    addRecords(pd.orphanRecords||{});
   }
   if(parts.shared){
     db.plans=secClone(parts.shared.plans||[]);
@@ -12606,7 +12771,9 @@ function secAssemble(parts,ctx){
   var feed=parts.feed||{};
   db.feedPosts=Object.keys(feed).map(function(k){
     var p=feed[k];
-    return {id:p.legacyId,authorId:p.authorLegacyId,authorName:p.authorName||"",
+    return {id:p.legacyId,
+      authorId:(remapOwner[p.authorLegacyId]!=null?remapOwner[p.authorLegacyId]:p.authorLegacyId),
+      authorName:p.authorName||"",
       role:p.role||"aluno",category:p.category||"Rotina",caption:p.caption||"",
       photo:p.photo||null,likes:secClone(p.likes||[]),
       comments:secClone(p.comments||[]),date:p.date||""};
@@ -12614,7 +12781,9 @@ function secAssemble(parts,ctx){
   var notifs=parts.notifications||{};
   db.notifications=Object.keys(notifs).map(function(k){
     var n=notifs[k];
-    var out={id:n.legacyId,userId:n.toLegacyId,title:n.title||"",
+    var out={id:n.legacyId,
+      userId:(remapOwner[n.toLegacyId]!=null?remapOwner[n.toLegacyId]:n.toLegacyId),
+      title:n.title||"",
       body:n.body||"",photo:n.photo||null,read:!!n.read,date:n.date||""};
     if(n.autoKey)out.autoKey=n.autoKey;
     return out;
@@ -12808,7 +12977,42 @@ function secReadParts(ctx){
       if(res[4]&&res[4].exists)parts.profiles[ctx.authUid]=res[4].data();
       if(res[5]&&res[5].exists)parts.userdata[ctx.authUid]=res[5].data();
     }
-    return parts;
+    if(ctx.role!=="professor"){
+      /* aluno: tenta também o documento provisório dele (presença
+         anotada antes de ele ter login), se as regras deixarem ler */
+      var own=parts.profiles[ctx.authUid];
+      if(own&&own.legacyId!=null){
+        var lk="legacy-"+own.legacyId;
+        if(!parts.userdata[lk])
+          return docRef("userdata/"+lk).get().then(function(s){
+            if(s&&s.exists)parts.userdata[lk]=s.data();
+            return parts;
+          }).catch(function(){return parts;});
+      }
+      return parts;
+    }
+    /* Resgate: documento de registros que a consulta por professor não
+       trouxe (teacherUid vazio/diferente, ou o provisório legacy-* de
+       aluno que já criou login) é buscado direto pelo id. Sem isso ele
+       ficava fora da tela e a primeira gravação do professor sobrescrevia
+       o documento do aluno com a cópia vazia — presença sumia. */
+    var rescue=[];
+    Object.keys(parts.profiles).forEach(function(uidKey){
+      var p=parts.profiles[uidKey];
+      if(!parts.userdata[uidKey])rescue.push(uidKey);
+      if(p&&p.legacyId!=null){
+        var legacyKey="legacy-"+p.legacyId;
+        if(legacyKey!==uidKey&&!parts.userdata[legacyKey]&&
+          rescue.indexOf(legacyKey)<0)rescue.push(legacyKey);
+      }
+    });
+    if(!rescue.length)return parts;
+    return Promise.all(rescue.map(function(uidKey){
+      return docRef("userdata/"+uidKey).get()
+        .then(function(s){
+          if(s&&s.exists)parts.userdata[uidKey]=s.data();
+        }).catch(function(){});
+    })).then(function(){return parts;});
   });
 }
 function secApplyParts(parts,ctx){
@@ -13085,6 +13289,43 @@ function loadState(user,opts){
     });
   });
 }
+/* Antes de gravar no v2, junta no DB os registros que chegaram do
+   servidor depois da última leitura (ex.: check-in/presença que o aluno
+   registrou enquanto o professor estava com a tela aberta ou editando).
+   Baseline = documentos conhecidos na última montagem/gravação;
+   remoto = cache atual dos listeners. */
+function secMergeRemoteIntoDB(){
+  if(fb.mode!=="v2"||!fb.cache)return;
+  var baseline={},remote={};
+  SEC_RECORD_KEYS.forEach(function(k){baseline[k]=[];remote[k]=[];});
+  Object.keys(fb.knownDocs||{}).forEach(function(path){
+    var doc=fb.knownDocs[path];
+    if(!doc)return;
+    if(path.indexOf("userdata/")===0&&doc.records)
+      SEC_RECORD_KEYS.forEach(function(k){
+        if(Array.isArray(doc.records[k]))
+          baseline[k]=baseline[k].concat(doc.records[k]);});
+    if(path.indexOf("professorData/")===0&&doc.orphanRecords)
+      SEC_RECORD_KEYS.forEach(function(k){
+        if(Array.isArray(doc.orphanRecords[k]))
+          baseline[k]=baseline[k].concat(doc.orphanRecords[k]);});
+  });
+  Object.keys(fb.cache.userdata||{}).forEach(function(uidKey){
+    var doc=fb.cache.userdata[uidKey];
+    if(doc&&doc.records)SEC_RECORD_KEYS.forEach(function(k){
+      if(Array.isArray(doc.records[k]))
+        remote[k]=remote[k].concat(doc.records[k]);});
+  });
+  if(fb.cache.professorData&&fb.cache.professorData.orphanRecords)
+    SEC_RECORD_KEYS.forEach(function(k){
+      var arr=fb.cache.professorData.orphanRecords[k];
+      if(Array.isArray(arr))remote[k]=remote[k].concat(arr);});
+  SEC_RECORD_KEYS.forEach(function(k){
+    if(!remote[k].length&&!baseline[k].length)return;
+    DB[k]=secMergeRecordArrays(DB[k],remote[k],baseline[k],
+      SEC_RECORD_OWNER[k]);
+  });
+}
 function saveNow(force){
   if(!fb.connected||!fb.auth.currentUser||!fb.stateLoaded||!fb.mode)
     return Promise.resolve();
@@ -13117,6 +13358,7 @@ function saveNow(force){
   }
   /* v2: grava só os documentos que mudaram, cada um no seu dono */
   if(fb.saving)return fb.saving.then(function(){return saveNow(force);});
+  secMergeRemoteIntoDB();
   var docs=secSplit(cleanDB(),fb.ctx,secPrevDocs());
   var changed={},deletes=[];
   Object.keys(docs).forEach(function(path){
@@ -13287,6 +13529,13 @@ function startSyncListener(){
       :fb.db.collection("userdata").where("teacherUid","==",ctx.authUid),function(snap){
       var userdata={};
       if(fb.cache.userdata[ctx.authUid])userdata[ctx.authUid]=fb.cache.userdata[ctx.authUid];
+      /* documento resgatado direto pelo id (teacherUid vazio/diferente)
+         não volta nesta consulta: mantém o que já estava no cache para
+         a presença dele não sumir da tela na próxima atualização */
+      if(!ctx.isAdm)Object.keys(fb.cache.userdata).forEach(function(k){
+        var d=fb.cache.userdata[k];
+        if(d&&d.teacherUid!==ctx.authUid)userdata[k]=d;
+      });
       snap.forEach(function(d){userdata[d.id]=d.data();});
       fb.cache.userdata=userdata;
       secMaybeApplyRemote();
