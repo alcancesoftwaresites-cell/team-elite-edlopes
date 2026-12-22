@@ -18185,7 +18185,7 @@ boot();
    ICP-Brasil/gov.br. Ao assinar plano mensal, a cobrança do mês entra no
    Financeiro (vencimento dia 10) sem duplicar cobrança existente. */
 function contratoDefaults(){
-  return {version:1,updatedAt:"",contratado:"Alcance Edlopes",cidade:"Porto Alegre/RS",
+  return {version:2,updatedAt:"",contratado:"Alcance Edlopes",cidade:"Porto Alegre/RS",
     vencimentoDia:10,reposicoes:2,avisoHoras:3,cancelamentoDias:15,atrasoDias:5,textoExtra:"",
     plans:[
       {key:"8",label:"8 aulas no mês (2x por semana)",aulas:8,valor:340},
@@ -18200,6 +18200,10 @@ function contratoTemplate(){
    "cancelamentoDias","atrasoDias","textoExtra"].forEach(function(k){
     if(t[k]!=null&&t[k]!=="")d[k]=t[k];
   });
+  /* versão 2: plano do dia 1 ao último dia do mês + 1º mês proporcional.
+     Modelo salvo antigo sobe de versão mantendo valores/regras do professor;
+     contrato já assinado guarda o próprio texto e não muda. */
+  if((Number(d.version)||1)<2)d.version=2;
   if(Array.isArray(t.plans)&&t.plans.length){
     d.plans=t.plans.filter(function(p){return p&&p.key&&p.label;}).map(function(p){
       return {key:String(p.key),label:String(p.label),aulas:Number(p.aulas)||0,
@@ -18256,11 +18260,32 @@ function contratoCPFValido(v){
   }
   return dig(d.slice(0,9))===Number(d[9])&&dig(d.slice(0,10))===Number(d[10]);
 }
+function contratoHojeISO(){
+  var d=new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function contratoPrimeiroMesCalc(valor,inicioISO){
+  var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(inicioISO||""));
+  var v=Number(valor)||0;
+  if(!m||v<=0)return {valor:v,proporcional:false,diasRestantes:0,diasMes:0};
+  var ano=Number(m[1]),mes=Number(m[2]),dia=Number(m[3]);
+  var diasMes=new Date(ano,mes,0).getDate();
+  if(dia<=1)return {valor:v,proporcional:false,diasRestantes:diasMes,diasMes:diasMes};
+  var restantes=diasMes-dia+1;
+  return {valor:Math.min(v,Math.round(v*restantes/diasMes)),
+    proporcional:true,diasRestantes:restantes,diasMes:diasMes};
+}
+function contratoPrimeiroResumo(c){
+  if(!c||c.avulsa||!c.inicio||c.primeiroValor==null)return "";
+  return " · 1º mês "+money(c.primeiroValor)+(c.primeiroProporcional?" proporcional":"")+
+    " (início "+fmtDate(c.inicio)+")";
+}
 function contratoBuildText(terms,plan,aluno){
   var planos=terms.plans.map(function(p){
     var marca=p.key===plan.key?"[X]":"[ ]";
     return marca+" "+p.label+" — "+money(p.valor)+(p.avulsa?" por aula, paga no dia":"/mês");
   }).join("\n");
+  var regraNova=(Number(terms.version)||1)>=2&&!plan.avulsa;
   var linhas=[
 "CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE PERSONAL TRAINER — TEAM ELITE EDLOPES",
 "",
@@ -18276,21 +18301,40 @@ function contratoBuildText(terms,plan,aluno){
 "2. DOS PLANOS E VALORES",
 "O aluno escolhe um dos planos mensais:",
 planos,
-"Plano contratado neste contrato: "+plan.label+" — "+money(plan.valor)+(plan.avulsa?" por aula":"/mês")+".",
+ "Plano contratado neste contrato: "+plan.label+" — "+money(plan.valor)+(plan.avulsa?" por aula":"/mês")+"."];
+  if(regraNova){
+    linhas.push(
+"2.1. O plano é mensal e conta do dia 1 (um) ao último dia de cada mês, com as aulas daquele mês. Exemplo: o plano de 8 aulas (2x por semana) vale 8 aulas dentro do mês, do dia 1 ao último dia.",
+"2.2. Mês com mais dias daquele dia da semana não aumenta o número de aulas do plano; aula além do plano só por reposição (cláusula 4) ou como aula avulsa. Se o mês fechar com menos aulas que o plano, vale a cláusula 4.6.");
+  }
+  linhas.push(
 "",
 "3. DO PAGAMENTO",
 "3.1. O pagamento é mensal, referente ao mês de aulas contratado.",
-"3.2. O vencimento é sempre no dia "+terms.vencimentoDia+" de cada mês.",
-"3.3. O pagamento pode ser feito via Pix ou outro meio combinado entre as partes, com comprovante enviado ao contratado.",
-"3.4. Atraso superior a "+terms.atrasoDias+" ("+terms.atrasoDias+") dias corridos após o vencimento pode suspender as aulas até a regularização, sem prorrogação do plano.",
-"",
+"3.2. O vencimento é sempre no dia "+terms.vencimentoDia+" de cada mês.");
+  if(regraNova){
+    linhas.push(
+"3.3. Se o aluno começar no meio do mês, o primeiro mês é proporcional aos dias restantes daquele mês (exemplo: começando na metade do mês, paga metade do valor do plano), pago no início das aulas. Do mês seguinte em diante, vale o plano cheio, com vencimento sempre no dia "+terms.vencimentoDia+".");
+    if(aluno.inicio&&aluno.primeiroValor!=null)
+      linhas.push("Início neste contrato: "+fmtDate(aluno.inicio)+". Primeiro mês: "+
+        money(aluno.primeiroValor)+(aluno.primeiroProporcional?" (proporcional)":" (plano cheio)")+
+        ". A partir do mês seguinte: "+money(plan.valor)+"/mês, vencimento dia "+terms.vencimentoDia+".");
+  }
+  var nPag=regraNova?4:3;
+  linhas.push(
+"3."+nPag+". O pagamento pode ser feito via Pix ou outro meio combinado entre as partes, com comprovante enviado ao contratado.",
+"3."+(nPag+1)+". Atraso superior a "+terms.atrasoDias+" ("+terms.atrasoDias+") dias corridos após o vencimento pode suspender as aulas até a regularização, sem prorrogação do plano.");
+  linhas.push("",
 "4. DAS FALTAS, AVISOS E REPOSIÇÕES",
 "4.1. Se o aluno não puder comparecer, deve avisar com mínimo de "+terms.avisoHoras+" ("+terms.avisoHoras+") horas de antecedência do horário da aula.",
 "4.2. Falta sem aviso dentro do prazo será considerada aula dada, sem direito a reposição.",
 "4.3. Faltas avisadas dentro do prazo podem ser repostas, no máximo de "+terms.reposicoes+" ("+terms.reposicoes+") reposições por mês, em horário combinado com o contratado, conforme disponibilidade de agenda.",
-"4.4. Reposições não utilizadas dentro do mês do plano não acumulam para o mês seguinte.",
-"4.5. Em caso de falta do contratado, a aula será reposta sem prejuízo ao aluno.",
-"",
+"4.4. Reposições não utilizadas dentro do mês do plano não acumulam para o mês seguinte"+(regraNova?", exceto a aula que faltar por calendário ou feriado, conforme a cláusula 4.6":"")+".",
+"4.5. Em caso de falta do contratado, a aula será reposta sem prejuízo ao aluno.");
+  if(regraNova)linhas.push(
+"4.6. Se o mês não fechar o número de aulas do plano por calendário ou feriado (exemplo: plano de 8 aulas e só 7 dias de aula naquele mês), a aula que faltou não se perde: passa para o mês seguinte como reposição ou é encaixada em semana com aula extra, em horário combinado entre as partes. Essa aula não conta no limite de reposições da cláusula 4.3.",
+"4.7. Falta do aluno sem aviso dentro do prazo de "+terms.avisoHoras+" ("+terms.avisoHoras+") horas conta como aula dada (cláusula 4.2) e não passa para o mês seguinte. Falta do contratado é reposta sem prejuízo ao aluno (cláusula 4.5), também sem contar no limite de reposições do aluno.");
+  linhas.push("",
 "5. DA VIGÊNCIA E CANCELAMENTO",
 "5.1. Este contrato vale a partir da assinatura e se renova mês a mês enquanto houver pagamento.",
 "5.2. Qualquer parte pode encerrar com aviso prévio de "+terms.cancelamentoDias+" ("+terms.cancelamentoDias+") dias. Aulas já pagas e não realizadas por motivo do contratado serão repostas ou abatidas proporcionalmente.",
@@ -18307,8 +18351,7 @@ planos,
 "",
 "8. DISPOSIÇÕES FINAIS",
 "8.1. Resultados dependem também da frequência, alimentação e descanso do aluno; o contratado não garante resultado específico.",
-"8.2. Casos omissos serão resolvidos de comum acordo entre as partes."
-  ];
+"8.2. Casos omissos serão resolvidos de comum acordo entre as partes.");
   if(terms.textoExtra)linhas.push("","9. CONDIÇÕES ADICIONAIS",terms.textoExtra);
   linhas.push("",terms.cidade+", na data da assinatura eletrônica registrada no aplicativo.",
     "Versão do contrato: "+terms.version+".");
@@ -18346,7 +18389,7 @@ function contratoPrintHTML(c){
 }
 function contratoShareText(c){
   return "Contrato Team Elite Edlopes — "+(c.alunoNome||"aluno")+"\n"+
-    "Plano: "+c.planLabel+" · "+money(c.valor)+(c.avulsa?" por aula":"/mês")+"\n"+
+    "Plano: "+c.planLabel+" · "+money(c.valor)+(c.avulsa?" por aula":"/mês")+contratoPrimeiroResumo(c)+"\n"+
     (c.status==="assinado"
       ?"Assinado no app em "+fmtDateTime(c.assinadoEm)+". Vencimento sempre dia "+((c.terms&&c.terms.vencimentoDia)||10)+"."
       :"Aguardando assinatura no app. Abre o aplicativo Team Elite Edlopes, toca em \"Contrato aguardando sua assinatura\", lê e assina com o dedo.");
@@ -18357,7 +18400,7 @@ function contratoStudentBannerHTML(){
     return '<section class="card stack" style="margin-bottom:14px;border-color:rgba(224,170,78,.65)">'+
       '<div class="row"><span class="pill gold">Contrato</span><div class="grow">'+
       '<strong>Contrato aguardando sua assinatura</strong>'+
-      '<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+
+      '<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+esc(contratoPrimeiroResumo(c))+
       ' · vencimento dia '+esc((c.terms&&c.terms.vencimentoDia)||10)+'. Leia e assine com o dedo, direto no app.</div></div></div>'+
       '<button class="btn primary block" data-action="contrato-open-aluno">Ler e assinar o contrato</button></section>';
   if(c&&c.status==="assinado")
@@ -18392,7 +18435,7 @@ function viewContratosProf(){
   var list=students().slice().sort(function(a,b){
     return String(a.name).localeCompare(String(b.name),"pt-BR");});
   var html=backHead("Contratos")+
-  '<p class="muted" style="margin-bottom:14px">Envie o contrato direto pelo app: o aluno recebe o aviso no sino e na tela inicial, lê, confere nome e CPF e <strong>assina desenhando com o dedo</strong>. Fica salvo no cadastro dele, com data e hora. Ao assinar plano mensal, a cobrança do mês entra no Financeiro (vencimento dia '+t.vencimentoDia+'), sem duplicar cobrança existente.</p>'+
+  '<p class="muted" style="margin-bottom:14px">Envie o contrato direto pelo app: o aluno recebe o aviso no sino e na tela inicial, lê, confere nome e CPF e <strong>assina desenhando com o dedo</strong>. Fica salvo no cadastro dele, com data e hora. O plano conta do <strong>dia 1 ao último dia do mês</strong>; se o aluno começar no meio do mês, o <strong>primeiro mês é proporcional</strong> (você confere e pode ajustar o valor ao enviar) e do mês seguinte vale o plano cheio, vencimento dia '+t.vencimentoDia+'. Ao assinar, a cobrança do primeiro mês entra no Financeiro sem duplicar cobrança existente.</p>'+
   '<div class="warn" role="note" style="margin-bottom:14px"><strong>Limite honesto:</strong> é aceite eletrônico registrado no app (assinatura desenhada + nome, CPF, data e hora). Para assinatura digital com validade jurídica reforçada, o caminho é o assinador do gov.br / certificado ICP-Brasil.</div>';
   if(!list.length)
     html+='<div class="empty"><strong>Nenhum aluno cadastrado</strong>Cadastre o aluno para enviar o contrato.</div>';
@@ -18403,7 +18446,7 @@ function viewContratosProf(){
       '<div class="grow"><strong>'+esc(s.name)+'</strong>'+
       '<div class="muted small-text">'+esc(s.email)+(s.whats?" · "+esc(s.whats):"")+(s.cpf?" · CPF "+esc(contratoFmtCPF(s.cpf)):" · sem CPF")+'</div></div>'+
       contratoStatusPill(c)+'</div>'+
-      (c?'<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+
+      (c?'<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+esc(contratoPrimeiroResumo(c))+
         ' · enviado em '+fmtDateTime(c.enviadoEm)+
         (c.status==="assinado"?' · assinado em '+fmtDateTime(c.assinadoEm):"")+'</div>':"")+
       '<div class="row">'+
@@ -18447,17 +18490,44 @@ function contratoSendModal(studentId){
     (atual&&atual.status==="assinado"?' O contrato assinado atual continua valendo até ele assinar o novo.':"")+'</p></div>'+
     '<div class="stack" role="radiogroup" aria-label="Plano do contrato">'+
     t.plans.map(function(p,i){
-      return '<label class="contrato-plan"><input type="radio" name="planKey" value="'+esc(p.key)+'"'+
+      return '<label class="contrato-plan"><input type="radio" name="planKey" value="'+esc(p.key)+'" data-valor="'+p.valor+'" data-avulsa="'+(p.avulsa?1:0)+'" onchange="contratoRecalcPrimeiro(true)"'+
         (i===0?" checked":"")+'><span class="grow"><strong>'+esc(p.label)+'</strong>'+
         '<span class="muted small-text" style="display:block">'+money(p.valor)+
         (p.avulsa?" por aula, paga no dia":"/mês · vencimento dia "+t.vencimentoDia)+'</span></span></label>';
     }).join("")+'</div>'+
+    '<div class="grid2"><label>Data de início<input name="inicio" type="date" value="'+contratoHojeISO()+'" onchange="contratoRecalcPrimeiro(true)"></label>'+
+    '<label>Valor do primeiro mês (R$)<input name="primeiroValor" type="number" min="0" step="0.01" inputmode="decimal" oninput="contratoRecalcPrimeiro(false)"></label></div>'+
+    '<p class="muted small-text" id="contrato-primeiro-hint" role="status"></p>'+
     '<label>Nome completo do aluno<input name="nome" required value="'+esc(u.name)+'"></label>'+
     '<div class="grid2"><label>CPF<input name="cpf" inputmode="numeric" value="'+esc(u.cpf||"")+'" placeholder="000.000.000-00"></label>'+
     '<label>WhatsApp<input name="whats" inputmode="tel" value="'+esc(u.whats||"")+'" placeholder="(51) 99999-9999"></label></div>'+
     '<p class="muted small-text">Confira nome, CPF e telefone. O aluno confirma (e pode corrigir) na hora de assinar.</p>'+
     '<button class="btn primary block" type="submit">Enviar para assinar no app</button>'+
     '<button class="btn block" type="button" data-action="close-modal">Cancelar</button></form>');
+  contratoRecalcPrimeiro(true);
+}
+function contratoRecalcPrimeiro(force){
+  var form=document.getElementById("form-contrato-send"); if(!form)return;
+  var radio=form.querySelector('input[name="planKey"]:checked');
+  var inicioEl=form.elements.inicio, valorEl=form.elements.primeiroValor;
+  var hint=document.getElementById("contrato-primeiro-hint");
+  if(!radio||!inicioEl||!valorEl)return;
+  var valorPlano=Number(radio.getAttribute("data-valor"))||0;
+  var avulsa=radio.getAttribute("data-avulsa")==="1";
+  valorEl.disabled=avulsa; inicioEl.disabled=avulsa;
+  if(avulsa){valorEl.value="";if(hint)hint.textContent="Aula avulsa é paga no dia da aula, sem proporcional.";return;}
+  var calc=contratoPrimeiroMesCalc(valorPlano,inicioEl.value);
+  if(force||valorEl.value==="")valorEl.value=calc.valor.toFixed(2);
+  if(hint){
+    var atual=Number(String(valorEl.value).replace(",","."))||0;
+    var ajustado=Math.abs(atual-calc.valor)>0.005;
+    hint.textContent=calc.proporcional
+      ?"Começando em "+fmtDate(inicioEl.value)+", o primeiro mês é proporcional: "+money(calc.valor)+
+        " ("+calc.diasRestantes+" de "+calc.diasMes+" dias). Do mês seguinte, "+money(valorPlano)+
+        " cheio, vencimento dia 10."+(ajustado?" Valor ajustado por você: "+money(atual)+".":" Pode ajustar o valor se quiser.")
+      :"Começando no dia 1, o primeiro mês é o plano cheio: "+money(valorPlano)+
+        ", vencimento dia 10."+(ajustado?" Valor ajustado por você: "+money(atual)+".":"");
+  }
 }
 function viewContratoAluno(){
   var c=contratoAtual(session.id);
@@ -18547,16 +18617,31 @@ function contratoInitCanvas(){
 }
 function contratoChargeOnSign(c){
   if(c.avulsa)return null;
-  var due=nextDueISO();
+  /* contrato novo (com data de início): 1º mês proporcional pago no início
+     (ou na assinatura, se assinar depois); mês cheio vence dia 10 do mês de
+     início. Contrato antigo, sem início, mantém o comportamento anterior. */
+  var valor=Number(c.valor)||0, due=nextDueISO(), proporcional=false;
+  if(c.inicio){
+    var calc=contratoPrimeiroMesCalc(c.valor,c.inicio);
+    valor=c.primeiroValor!=null?Number(c.primeiroValor):calc.valor;
+    proporcional=!!c.primeiroProporcional;
+    if(proporcional){
+      var hoje=contratoHojeISO();
+      due=c.inicio>hoje?c.inicio:hoje;
+    }else{
+      due=String(c.inicio).slice(0,7)+"-"+String(DUE_DAY).padStart(2,"0");
+    }
+  }
   var existente=DB.charges.filter(function(ch){
     return ch.studentId===c.studentId&&!ch.paidDate&&
       String(ch.due||"").slice(0,7)===due.slice(0,7);
   })[0];
   if(existente){c.chargeId=existente.id;return existente;}
   var charge={id:id(),studentId:c.studentId,planId:null,
-    desc:"Plano "+c.planLabel+" · contrato assinado",
-    baseAmount:c.valor,discountType:"percent",discountValue:0,discountAmount:0,
-    amount:Math.round(Number(c.valor)*100)/100,due:due,dueDay:DUE_DAY,
+    desc:"Plano "+c.planLabel+" · contrato assinado"+
+      (proporcional?" · 1º mês proporcional (início "+fmtDate(c.inicio)+")":""),
+    baseAmount:valor,discountType:"percent",discountValue:0,discountAmount:0,
+    amount:Math.round(valor*100)/100,due:due,dueDay:DUE_DAY,
     graceDays:GRACE_DAYS,interestRate:0,paidDate:null,paidAmount:null,contractId:c.id};
   DB.charges.unshift(charge);
   c.chargeId=charge.id;
@@ -18627,6 +18712,16 @@ document.addEventListener("submit",function(ev){
     var plan=t.plans.filter(function(p){return p.key===val("planKey");})[0]||t.plans[0];
     var nome=val("nome")||u.name, cpf=onlyDigits(val("cpf")), whats=val("whats");
     if(cpf&&!contratoCPFValido(cpf)){toast("Confira o CPF: os números não fecham.");return;}
+    var inicio=null,primeiroValor=null,primeiroProporcional=false,primeiroAjustado=false;
+    if(!plan.avulsa){
+      inicio=/^\d{4}-\d{2}-\d{2}$/.test(val("inicio"))?val("inicio"):contratoHojeISO();
+      var calcP=contratoPrimeiroMesCalc(plan.valor,inicio);
+      var informado=Number(String(val("primeiroValor")).replace(",","."));
+      primeiroValor=isFinite(informado)&&val("primeiroValor")!==""&&informado>=0
+        ?Math.round(informado*100)/100:calcP.valor;
+      primeiroProporcional=calcP.proporcional;
+      primeiroAjustado=Math.abs(primeiroValor-calcP.valor)>0.005;
+    }
     u.name=nome; if(cpf)u.cpf=cpf; if(whats)u.whats=whats;
     (DB.contracts||[]).forEach(function(c){
       if(c.studentId===u.id&&c.status==="aguardando")c.status="substituido";
@@ -18637,13 +18732,17 @@ document.addEventListener("submit",function(ev){
       planKey:plan.key,planLabel:plan.label,aulas:plan.aulas,valor:plan.valor,
       avulsa:!!plan.avulsa,versao:t.version,terms:terms,
       alunoNome:nome,alunoCpf:cpf,alunoWhats:whats||u.whats||"",alunoEmail:u.email||"",
+      inicio:inicio,primeiroValor:primeiroValor,
+      primeiroProporcional:primeiroProporcional,primeiroAjustado:primeiroAjustado,
       enviadoEm:new Date().toISOString(),enviadoPor:session.id,
       assinaturaImg:null,assinaturaNome:"",assinadoEm:null,aceite:false,chargeId:null};
     contrato.texto=contratoBuildText(terms,plan,
-      {nome:nome,cpf:cpf,whats:contrato.alunoWhats,email:u.email});
+      {nome:nome,cpf:cpf,whats:contrato.alunoWhats,email:u.email,
+       inicio:inicio,primeiroValor:primeiroValor,primeiroProporcional:primeiroProporcional});
     DB.contracts.unshift(contrato);
     notify(u.id,"Contrato aguardando sua assinatura",
       plan.label+" · "+money(plan.valor)+(plan.avulsa?" por aula":"/mês")+
+      contratoPrimeiroResumo(contrato)+
       ". Abre o app, lê o contrato e assina com o dedo na tela inicial.");
     closeModal();
     toast("Contrato enviado para "+nome.split(" ")[0]+". Ele recebe o aviso no sino e na tela inicial.");
@@ -18670,7 +18769,9 @@ document.addEventListener("submit",function(ev){
     c.aceite=true; c.status="assinado"; c.assinadoEm=new Date().toISOString();
     c.texto=contratoBuildText(c.terms,
       {key:c.planKey,label:c.planLabel,valor:c.valor,avulsa:c.avulsa},
-      {nome:nomeS,cpf:cpfS,whats:c.alunoWhats||session.whats,email:session.email});
+      {nome:nomeS,cpf:cpfS,whats:c.alunoWhats||session.whats,email:session.email,
+       inicio:c.inicio||null,primeiroValor:c.primeiroValor!=null?c.primeiroValor:null,
+       primeiroProporcional:!!c.primeiroProporcional});
     var me=userById(session.id);
     if(me){me.name=nomeS;me.cpf=cpfS;}
     session.name=nomeS; session.cpf=cpfS;
@@ -18681,7 +18782,8 @@ document.addEventListener("submit",function(ev){
       (c.avulsa?" por aula":"/mês")+").");
     ui._sigData=null;
     toast("Contrato assinado. Obrigado, "+nomeS.split(" ")[0]+"!"+
-      (charge?" Mensalidade de "+money(charge.amount)+" vence "+fmtDate(charge.due)+" (dia 10).":
+      (charge?" Mensalidade de "+money(charge.amount)+" vence "+fmtDate(charge.due)+
+        (c.primeiroProporcional?" (1º mês proporcional; depois plano cheio, vencimento dia 10).":" (dia 10)."):
         c.avulsa?" Aula avulsa paga no dia.":""));
     ui.scrollTop=true;
     renderApp();
