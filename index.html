@@ -3061,6 +3061,9 @@ function renderAuth(){
   if(ui.authOk) body+='<div class="ok" style="margin-bottom:12px">'+esc(ui.authOk)+'</div>';
   if(ui.restorePending&&fb.auth&&fb.auth.currentUser)
     body+='<button class="btn primary block" style="margin-bottom:12px" data-action="retry-restore">Tentar entrar de novo (sem digitar a senha)</button>';
+  if(ui.pendingMigration&&fb.auth&&fb.auth.currentUser&&!ui.profClaimFailed)
+    body+='<button class="btn gold block" style="margin-bottom:6px" data-action="prof-claim">Sou o professor — entrar para migrar</button>'+
+    '<p class="muted small-text" style="margin-bottom:12px;text-align:center">Só para o professor concluir a atualização de segurança. Aluno: aguarde e toque em “Tentar entrar de novo”.</p>';
   if(isInAppBrowser())
     body+='<div class="ok" style="margin-bottom:12px">Você abriu o app dentro do WhatsApp/Instagram: nesse navegador o login pode sair ao atualizar a página. Toque nos <strong>três pontinhos ⋮</strong> ou em <strong>Compartilhar</strong>, escolha <strong>Abrir no navegador</strong> (Chrome no Android, Safari no iPhone) e instale o app na tela inicial para continuar conectado.</div>';
 
@@ -3137,7 +3140,7 @@ function createUser(data){
   DB.users.push(u); return u;
 }
 function enterApp(user){
-  fb.restoring=false; ui.restorePending=false;
+  fb.restoring=false; ui.restorePending=false; ui.pendingMigration=false; ui.profClaimFailed=false;
   clearAuthHash();
   session=user; ui.tab="inicio"; ui.maisView=null; ui.authError=""; ui.authOk="";
   ui.feedPhoto=null; ui.feedCaption=""; ui.feedFilter="todos";
@@ -6985,7 +6988,8 @@ document.addEventListener("click",function(ev){
     } else {ui.restorePending=false;renderAuth();}
     return;
   }
-  if(a==="logout"){stopTimerInterval();simStopClock();tafSimStop();ui.sim=null;ui.tafSim=null;stopSyncListener();session=null;ui.restorePending=false;ui.tab="inicio";ui.maisView=null;ui.authTab="entrar";ui._touchedAuth=true;setAuthHash("entrar");if(fb.auth)fb.auth.signOut();if(typeof introForget==="function")introForget();renderAuth();toast("Sessão encerrada.");return;}
+  if(a==="prof-claim"){fbProfessorClaim();return;}
+  if(a==="logout"){stopTimerInterval();simStopClock();tafSimStop();ui.sim=null;ui.tafSim=null;stopSyncListener();session=null;ui.restorePending=false;ui.pendingMigration=false;ui.profClaimFailed=false;ui.tab="inicio";ui.maisView=null;ui.authTab="entrar";ui._touchedAuth=true;setAuthHash("entrar");if(fb.auth)fb.auth.signOut();if(typeof introForget==="function")introForget();renderAuth();toast("Sessão encerrada.");return;}
   if(a==="open-setup"){ui.setupError="";renderSetup();return;}
   if(a==="setup-back"){renderAuth();return;}
   if(a==="forget-config"){forgetConfig();window.location.reload();return;}
@@ -10862,11 +10866,72 @@ function secClaimPlaceholder(user){
         });
     }).catch(function(){return false;});
 }
-function loadState(user){
+function secRestValue(v){
+  if(!v||typeof v!=="object")return null;
+  if("stringValue" in v)return v.stringValue;
+  if("integerValue" in v)return Number(v.integerValue);
+  if("doubleValue" in v)return Number(v.doubleValue);
+  if("booleanValue" in v)return !!v.booleanValue;
+  if("timestampValue" in v)return v.timestampValue;
+  if("nullValue" in v)return null;
+  if(v.arrayValue)return (v.arrayValue.values||[]).map(secRestValue);
+  if(v.mapValue){
+    var out={},fields=v.mapValue.fields||{};
+    Object.keys(fields).forEach(function(k){out[k]=secRestValue(fields[k]);});
+    return out;
+  }
+  return null;
+}
+/* Conferência de papel na declaração do professor SEM baixar o documento
+   antigo inteiro: leitura mascarada do Firestore (REST, mask.fieldPaths)
+   traz só a lista de usuários legados — nada de treinos, cobranças,
+   presença ou fiscal. Só com papel de professor confirmado é que o
+   loadState lê o app/state completo para montar o modo legacy-prof.
+   Retorna "professor" | "notProfessor" | "unknown" | "missing". */
+function secLegacyClaimCheck(user){
+  if(!fb.config||!fb.config.projectId||!user.getIdToken)
+    return Promise.reject({code:"sec/sem-config"});
+  return user.getIdToken().then(function(token){
+    var url="https://firestore.googleapis.com/v1/projects/"+
+      encodeURIComponent(fb.config.projectId)+
+      "/databases/(default)/documents/app/state?mask.fieldPaths=db.users";
+    return fetch(url,{headers:{Authorization:"Bearer "+token}});
+  }).then(function(res){
+    if(res.status===404)return "missing";
+    if(res.status===403)throw {code:"permission-denied"};
+    if(!res.ok)throw {code:"sec/conferencia-"+res.status};
+    return res.json();
+  }).then(function(doc){
+    if(doc==="missing")return "missing";
+    var users=[];
+    try{
+      var dbField=doc&&doc.fields&&doc.fields.db;
+      var usersField=dbField&&dbField.mapValue&&dbField.mapValue.fields&&
+        dbField.mapValue.fields.users;
+      users=secRestValue(usersField)||[];
+    }catch(e){users=[];}
+    var email=String(user.email||"").trim().toLowerCase();
+    var rec=users.filter(function(u){
+      return u&&((u.authUid&&u.authUid===user.uid)||
+        String(u.email||"").trim().toLowerCase()===email);
+    })[0]||null;
+    users=null;
+    if(!rec)return "unknown";
+    return rec.role==="professor"?"professor":"notProfessor";
+  });
+}
+function loadState(user,opts){
   /* Retorna o registro do usuário logado (ou null se não tem cadastro).
      Decide o modo: v2 (separado) ou legacy-prof (professor principal
-     ainda não migrou). Aluno sem perfil novo aguarda a migração sem ler
-     o documento antigo. */
+     ainda não migrou). Antes da migração não existe app/meta nem perfil
+     novo (o app antigo só gravava app/state) e não há outra fonte que
+     identifique o professor: por isso o login comum NÃO lê o documento
+     antigo — aluno sem perfil novo só aguarda. O professor se declara
+     no botão "Sou o professor" (opts.professorClaim, e-mail confirmado)
+     e aí o registro legado dele é conferido: sendo professor, entra no
+     modo legacy-prof e vê o botão de migrar; não sendo, o estado é
+     descartado sem montar na tela e sem gravar nada. Conta já nomeada
+     no app/meta ou com perfil de professor não precisa se declarar. */
   secResetDataState();
   var metaP=metaRef().get().then(function(s){
     return s.exists?s.data():null;
@@ -10898,22 +10963,45 @@ function loadState(user){
         return loadState(user);
       });
     }
-    if(!profile&&!(meta&&meta.teacherUid===user.uid)){
-      /* Antes da migração, só o professor principal lê o documento antigo
-         (para migrar). Aluno sem perfil novo espera a migração — nunca
-         baixa o estado inteiro. O app antigo dos alunos continua
+    var confirmedProf=!!(meta&&meta.teacherUid===user.uid);
+    if(!profile&&!confirmedProf){
+      /* Sem perfil novo e sem ser o professor nomeado no app/meta, o
+         login comum aguarda a migração SEM ler o documento antigo —
+         aluno não baixa dado de ninguém. Era esse o beco original: a
+         trava antiga exigia o meta para o professor entrar, mas o meta
+         só é criado depois que ele entra, então ninguém migrava. A
+         saída é o professor se declarar (botão na tela de espera, com
+         e-mail confirmado); só então o registro legado é conferido
+         abaixo. Se o meta já nomeia outro professor, nem se declarando
+         esta conta lê o legado. O app antigo dos alunos continua
          funcionando até as regras novas serem publicadas. */
-      if(!meta){
+      if(meta&&meta.teacherUid&&meta.teacherUid!==user.uid)
+        return {pendingMigration:true};
+      if(!(opts&&opts.professorClaim))
+        return {pendingMigration:true};
+      if(!user.emailVerified){
+        if(!fb.verifySent){
+          fb.verifySent=true;
+          if(user.sendEmailVerification)user.sendEmailVerification().catch(function(){});
+        }
+        return {pendingVerification:true};
+      }
+    }
+    /* ainda no formato antigo (ou migração interrompida). Na declaração
+       do professor, primeiro a conferência mascarada de papel: conta
+       que não é professor nunca dispara a leitura completa abaixo. */
+    var claimCheck=(!profile&&!confirmedProf&&opts&&opts.professorClaim)
+      ?secLegacyClaimCheck(user):Promise.resolve("professor");
+    return claimCheck.then(function(verdict){
+      if(verdict==="notProfessor")
+        return {pendingMigration:true,notProfessor:true};
+      if(verdict==="unknown"){
         return secClaimPlaceholder(user).then(function(claimed){
           if(claimed==="verify")return {pendingVerification:true};
-          if(claimed)return loadState(user);
-          return {pendingMigration:true};
+          return claimed?loadState(user):null;
         });
       }
-      return {pendingMigration:true};
-    }
-    /* ainda no formato antigo (ou migração interrompida) */
-    return stateRef().get().then(function(snap){
+      return stateRef().get().then(function(snap){
       if(!snap.exists){
         if(profile){
           /* professor com perfil mas sem dados antigos: segue no v2 */
@@ -10938,7 +11026,19 @@ function loadState(user){
           String(u.email||"").trim().toLowerCase()===
             String(user.email||"").trim().toLowerCase();
       })[0]||null;
-      if(!rec)return null;
+      if(!rec){
+        /* conta sem registro legado: só tenta resgatar perfil provisório
+           com e-mail já confirmado (sem confirmação, o resgate pediria
+           verificação até para quem nem tem cadastro) */
+        full=null; data=null;
+        if(user.emailVerified){
+          return secClaimPlaceholder(user).then(function(claimed){
+            if(claimed==="verify")return {pendingVerification:true};
+            return claimed?loadState(user):null;
+          });
+        }
+        return null;
+      }
       if(!rec.authUid)rec.authUid=user.uid;
       fb.legacyUid=data.uid||1;
       if(rec.role==="professor"){
@@ -10952,8 +11052,16 @@ function loadState(user){
         fb.lastAssembledJSON=fb.lastJSON;
         return DB.users.filter(function(u){return u.id===rec.id;})[0];
       }
-      /* registro antigo que não é do professor principal: aguarda a migração */
-      return {pendingMigration:true};
+      /* registro antigo que não é do professor: aguarda a migração.
+         O estado legado conferido aqui é descartado — não vira DB, não
+         aparece na tela e nada é gravado nesta conta. */
+      full=null; data=null; rec=null;
+      return {pendingMigration:true,notProfessor:true};
+      }).catch(function(e){
+        if(e&&e.code==="permission-denied")
+          throw {code:"sec/regras-antes-da-migracao"};
+        throw e;
+      });
     }).catch(function(e){
       if(e&&e.code==="permission-denied")
         throw {code:"sec/regras-antes-da-migracao"};
@@ -11283,7 +11391,7 @@ function fbEnterFromAuth(user,attempt){
   fb.entering=true;
   loadState(user).then(function(rec){
     if(rec&&rec.pendingMigration){
-      fb.entering=false; fb.restoring=false; ui.restorePending=true;
+      fb.entering=false; fb.restoring=false; ui.restorePending=true; ui.pendingMigration=true;
       ui.authError="O professor está atualizando a segurança do app. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
       ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
     }
@@ -11332,7 +11440,7 @@ function fbLogin(email,pass){
     .then(function(rec){
       fb.authFlow=false;
       if(rec&&rec.pendingMigration){
-        ui.restorePending=true;
+        ui.restorePending=true; ui.pendingMigration=true;
         ui.authError="O professor está atualizando a segurança do app. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
         renderAuth(); return;
       }
@@ -11353,6 +11461,45 @@ function fbLogin(email,pass){
       fb.authFlow=false;
       ui.authError=fbAuthError(e); renderAuth();
     });
+}
+function fbProfessorClaim(){
+  /* Botão "Sou o professor" na tela de espera da migração: só aqui, com
+     a conta logada e e-mail confirmado, o registro legado é conferido.
+     Sendo o professor, entra e vê o botão de migrar; não sendo, volta
+     para a espera sem ver dado nenhum e o botão some nesta sessão. */
+  if(!fb.auth||!fb.auth.currentUser||session)return;
+  var user=fb.auth.currentUser;
+  ui.authError=""; fb.restoring=true; renderRestoring();
+  loadState(user,{professorClaim:true}).then(function(rec){
+    fb.restoring=false;
+    if(rec&&rec.pendingMigration){
+      ui.restorePending=true; ui.pendingMigration=true;
+      if(rec.notProfessor){
+        ui.profClaimFailed=true;
+        ui.authError="Essa conta não é a do professor, então ela continua aguardando a atualização de segurança. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
+      }else{
+        ui.authError="O professor está atualizando a segurança do app. Seus dados estão seguros e seu login continua o mesmo — aguarde alguns minutos e toque em “Tentar entrar de novo”.";
+      }
+      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
+    }
+    if(rec&&rec.pendingVerification){
+      ui.restorePending=true; ui.pendingMigration=true;
+      ui.authError="Para liberar a entrada do professor, confirme o e-mail primeiro: enviamos um link de confirmação para "+(user.email||"seu e-mail")+". Toque no link, volte aqui e toque em “Sou o professor” de novo.";
+      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
+    }
+    if(!rec){
+      ui.profClaimFailed=true; ui.restorePending=false; ui.pendingMigration=false;
+      fb.auth.signOut();
+      ui.authError="Essa conta não tem cadastro de professor no app. Entre com o e-mail e a senha do professor.";
+      ui.authTab="entrar"; ui._touchedAuth=true; renderAuth(); return;
+    }
+    ui.restorePending=false; ui.pendingMigration=false;
+    enterApp(rec);
+  }).catch(function(e){
+    fb.restoring=false; ui.restorePending=true; ui.pendingMigration=true;
+    ui.authError=fbAuthError(e);
+    ui.authTab="entrar"; ui._touchedAuth=true; renderAuth();
+  });
 }
 function fbSignUp(data){
   fb.authFlow=true;
@@ -11531,8 +11678,8 @@ function secStatusHTML(){
   'professor. Até concluir, o formato antigo continua valendo — siga a '+
   'ordem abaixo, sem inverter:</p>'+
   '<ol style="padding-left:20px;margin:12px 0">'+
-  step(1,"Subir o app novo no Netlify",
-    "Quando o ciclo virar, suba o ZIP inteiro (index.html + pasta assets) no site teamedlopes, igual sempre.",
+  step(1,"Publicar o app novo",
+    "Suba o pacote inteiro (index.html + pasta assets) no endereço novo do app (GitHub Pages: alcancesoftwaresites-cell.github.io/team-elite-edlopes). Se um dia voltar para o Netlify, suba o ZIP inteiro no site teamedlopes.",
     migrated||!!st.subiu,
     migrated?"":'<button class="btn small" style="margin-top:6px" data-action="sec-check-subiu">'+
       (st.subiu?"Desmarcar":"Marcar como feito")+'</button>')+
