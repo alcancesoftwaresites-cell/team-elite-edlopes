@@ -1301,7 +1301,7 @@ var DB={
   ],
   charges:[], assessments:[], notifications:[], feedbacks:[], resets:[], loads:[],
   meals:[], bodyScans:[], workoutLogs:[], onlineSessions:[], feedPosts:[], tafResults:[],
-  simResults:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
+  simResults:[], simSeen:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
   automations:{settings:{},sent:{},studentNotices:{}},
   fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],checklist:{},declaracaoChecklist:{}}
 };
@@ -1317,7 +1317,7 @@ var ui={
   scanStudentId:null, scanPhoto:null, scanStream:null, scanResultId:null,
   evoStudentId:null, evoExercise:null,
   feedPhoto:null, feedCaption:"", feedCategory:null, feedFilter:"todos",
-  tafConcurso:"sapucaia", tafSexo:"M", tafMarks:{}, tafStudentId:null, concFilter:"todos",
+  tafConcurso:"sapucaia", tafSexo:"M", tafMarks:{}, tafStudentId:null, concFilter:"todos", concSearch:"",
   sim:null, simMode:"completo", tafSim:null,
   gifPickers:{}, gifModalApply:null, newExerciseName:"", newSessionExerciseName:"",
   workoutPanel:null, aiForm:null, pasteStudentId:null, pasteText:"",
@@ -2198,13 +2198,13 @@ function viewTAF(){
 var CONCURSOS=[
  {id:"sapucaia",nome:"Guarda Municipal de Sapucaia do Sul",orgao:"Prefeitura de Sapucaia do Sul · região metropolitana",
   status:"aberto",tafId:"sapucaia",inicioInscricao:"2026-12-16",prazoInscricao:"2027-01-17",provaData:"2027-02-28",
-  resumo:"Edital nº 01/2026 publicado em 09/12/2026. Inscrições ABERTAS de 16/12/2026 até 17/01/2027 pelo INQC, taxa de R$ 110,00. Prova objetiva em 28/02/2027 e TAF em 17/04/2027, mantidos e sem retificação até 21/12/2026.",
+  resumo:"Edital nº 01/2026 publicado em 09/12/2026. Inscrições ABERTAS de 16/12/2026 até 17/01/2027 (23h59) pelo INQC, taxa de R$ 110,00 com boleto até 18/01/2027. Resultado preliminar da isenção em 28/12/2026 e definitivo em 05/01/2027; homologação das inscrições prevista para 03/02/2027. Prova objetiva em 28/02/2027 e TAF em 17/04/2027, sem retificação localizada até 21/12/2026.",
   detalhes:[["Vagas","15 imediatas + cadastro reserva"],["Cargo","Guarda Municipal (ensino médio + CNH AB)"],
    ["Vencimento","R$ 2.830,59 + gratificações · 40h semanais"],["Banca","INQC"]],
   fonteLabel:"Prefeitura de Sapucaia do Sul (oficial, 16/12/2026)",fonteUrl:"https://www.sapucaiadosul.rs.gov.br/noticias/sapucaia-do-sul-abre-inscricoes-para-concurso-publico-da-guarda-municipal/"},
  {id:"residencia-poa",nome:"Residência Técnico-Superior — Prefeitura de Porto Alegre",orgao:"Prefeitura de Porto Alegre (SMAP)",
-  status:"aberto",tafId:null,prazoInscricao:"2026-12-21",provaData:"2027-01-24",
-  resumo:"37 vagas para recém-formados (Administração, Arquitetura, Engenharia Civil, Contabilidade e Engenharia Elétrica). Inscrições encerram HOJE, 21/12/2026, às 17h, no site da Fundatec (prorrogadas pelo Edital nº 143/2026), com boleto até 22/12/2026. Prova online em 24/01/2027. O Edital nº 144/2026, de 15/12/2026, publicou o resultado definitivo da isenção.",
+  status:"andamento",tafId:null,prazoInscricao:"2026-12-21",provaData:"2027-01-24",
+  resumo:"37 vagas para recém-formados (Administração, Arquitetura, Engenharia Civil, Contabilidade e Engenharia Elétrica). Inscrições ENCERRADAS em 21/12/2026, às 17h (prorrogadas pelo Edital nº 143/2026), com boleto até 22/12/2026. Lista definitiva de inscritos prevista para 11/01/2027, orientações e link da prova em 15/01/2027 e prova online em 24/01/2027.",
   detalhes:[["Vagas","37"],["Bolsa","R$ 2.500,00 + auxílio-transporte · 30h semanais"],
    ["Escolaridade","Ensino superior"],["Banca","Fundatec · taxa R$ 102,68"]],
   fonteLabel:"Prefeitura de Porto Alegre — Processos Seletivos em Andamento (oficial)",fonteUrl:"https://prefeitura.poa.br/smap/processos-seletivos-em-andamento"},
@@ -2215,13 +2215,13 @@ var CONCURSOS=[
    ["Escolaridade","Ensino superior na área + experiência"]],
   fonteLabel:"Prefeitura de Porto Alegre — Processos Seletivos em Andamento (oficial)",fonteUrl:"https://prefeitura.poa.br/smap/processos-seletivos-em-andamento"},
  {id:"iprec",nome:"Agente Previdenciário — IPREC Cachoeirinha",orgao:"Instituto de Previdência de Cachoeirinha · região metropolitana",
-  status:"aberto",tafId:null,prazoInscricao:"2026-12-25",
-  resumo:"Concurso para cadastro reserva de Agente Previdenciário, nível médio, organizado pelo Instituto Legalle. Inscrições até 25/12/2026.",
+  status:"aberto",tafId:null,prazoInscricao:"2026-12-25",provaData:"2027-01-24",
+  resumo:"Concurso para cadastro reserva de Agente Previdenciário, nível médio, organizado pelo Instituto Legalle. Inscrições ABERTAS até 25/12/2026, às 18h, taxa de R$ 100,00 com pagamento até 28/12/2026. Prova teórico-objetiva com data provável em 24/01/2027 (a confirmar na banca).",
   detalhes:[["Vagas","Cadastro reserva"],["Salário","R$ 3.348,51"],["Escolaridade","Ensino médio"],["Banca","Instituto Legalle"]],
   fonteLabel:"Ache Concursos — lista RS",fonteUrl:"https://www.acheconcursos.com.br/concursos-rio-grande-do-sul"},
  {id:"fms-sao-leopoldo",nome:"Fundação Municipal de Saúde de São Leopoldo",orgao:"FMS São Leopoldo · região metropolitana",
   status:"aberto",tafId:null,prazoInscricao:"2026-12-29",
-  resumo:"Processo seletivo simplificado emergencial (Edital nº 01/2026) com 23 vagas na saúde + cadastro reserva, banca Legalle. Inscrições até 29/12/2026.",
+  resumo:"Processo seletivo simplificado emergencial (Edital nº 01/2026) com 23 vagas na saúde + cadastro reserva, banca Legalle. Inscrições ABERTAS até 29/12/2026, às 18h — confira o horário e eventuais retificações no edital antes de pagar a taxa.",
   detalhes:[["Vagas","23 + cadastro reserva"],["Salário","Até R$ 19.574,72"],["Banca","Instituto Legalle"]],
   fonteLabel:"Ache Concursos — lista RS",fonteUrl:"https://www.acheconcursos.com.br/concursos-rio-grande-do-sul"},
  {id:"ufrgs-professor",nome:"Professor — UFRGS",orgao:"Universidade Federal do Rio Grande do Sul · Porto Alegre",
@@ -2231,23 +2231,23 @@ var CONCURSOS=[
   fonteLabel:"Ache Concursos — lista RS",fonteUrl:"https://www.acheconcursos.com.br/concursos-rio-grande-do-sul"},
  {id:"liberato",nome:"Fundação Liberato Salzano — Novo Hamburgo",orgao:"Escola Técnica Liberato Salzano · região metropolitana",
   status:"andamento",tafId:null,prazoInscricao:"2026-12-18",provaData:"2027-03-07",
-  resumo:"34 vagas de nível médio e superior (Agente Administrativo, professores, orientador, supervisor e psicólogo), banca Legalle. Inscrições encerradas em 18/12/2026, às 18h, com boleto até 21/12/2026. Prova objetiva em 07/03/2027, com 60 questões.",
+  resumo:"34 vagas de nível médio e superior (Agente Administrativo, professores, orientador, supervisor e psicólogo), banca Legalle. Inscrições encerradas em 18/12/2026, às 18h, com boleto até 21/12/2026. Prova objetiva em 07/03/2027, com 60 questões. Sem ato novo localizado na conferência de 21/12/2026.",
   detalhes:[["Vagas","34"],["Salário","R$ 4.999,82 a R$ 10.370,94"],["Banca","Instituto Legalle"]],
   fonteLabel:"Fundação Liberato (oficial)",fonteUrl:"https://www.liberato.com.br/2026/12/15/edital-de-resultado-dos-recursos-contra-o-indeferimento-dos-pedidos-de-isencao-da-taxa-de-inscricao/"},
  {id:"policia-penal",nome:"Polícia Penal RS — Policial Penal, Analista e Técnico",orgao:"Governo do RS · provas em Porto Alegre, TAF em Canoas",
   status:"andamento",tafId:"policia-penal",prazoInscricao:null,
-  resumo:"Edital nº 01/2026, prova em 09/08/2026. TAF em andamento de 17 a 23/12/2026 na ULBRA Canoas (Edital nº 66/2026); o Edital nº 68/2026, de 15/12/2026, reincluiu candidatos por decisão judicial, com teste em 23/12/2026 às 16h se o atestado for aceito. Resultado preliminar do TAF em 07/01/2027, recurso de 11 a 15/01/2027. Notas preliminares da discursiva de Analista em 22/12/2026, recurso de 23 a 30/12/2026 (Fundatec).",
+  resumo:"Edital nº 01/2026, prova em 09/08/2026. TAF EM ANDAMENTO de 17 a 23/12/2026 na ULBRA Canoas (Edital nº 66/2026), incluindo reincluídos por decisão judicial (Edital nº 68/2026, teste em 23/12/2026 às 16h se o atestado for aceito). Resultado preliminar do TAF em 07/01/2027, vista da filmagem em 09/01/2027 e recurso de 11 a 15/01/2027. Notas preliminares da discursiva de Analista em 22/12/2026, recurso de 23 a 30/12/2026 (Fundatec).",
   detalhes:[["Vagas","213 (84 Policial Penal · 121 Analista · 8 Técnico)"],
    ["Salário","R$ 5.159,25 a R$ 9.745,26"],["Banca","Fundatec"]],
   fonteLabel:"Acompanhamento do concurso",fonteUrl:"https://ricardofeistler.com.br/concurso-policia-penal-rs-2026"},
  {id:"alvorada",nome:"Guarda Civil Municipal de Alvorada",orgao:"Prefeitura de Alvorada · região metropolitana",
   status:"andamento",tafId:"alvorada",prazoInscricao:null,
-  resumo:"Concurso nº 01/2026 (cadastro reserva). Prova em 29/11/2026 e notas preliminares em 07/12/2026. TAF realizado em 20/12/2026 na ESEFID/UFRGS (Rua Felizardo, 750, Porto Alegre), com convocação de 11/12/2026. Resultado do TAF previsto para 21/12/2026, recurso de 22 a 24/12/2026 no Instituto Legalle e resultado final da Guarda previsto para 25/01/2027.",
+  resumo:"Concurso nº 01/2026 (cadastro reserva). Prova em 29/11/2026, notas oficiais em 11/12/2026 e TAF realizado em 20/12/2026 na ESEFID/UFRGS (Rua Felizardo, 750, Porto Alegre), com 120 convocados. Resultado do TAF previsto para 21/12/2026 (confira a publicação no Instituto Legalle), recurso de 22 a 24/12/2026 e resultado final da Guarda previsto para 25/01/2027.",
   detalhes:[["Vagas","Cadastro reserva"],["Vencimento","R$ 4.195,91"],["Escolaridade","Ensino médio + CNH AB"],["Banca","Instituto Legalle"]],
   fonteLabel:"Rota GCM",fonteUrl:"https://rotagcm.com.br/concurso-gcm-alvorada/"},
  {id:"pc-escrivao",nome:"Polícia Civil RS — Escrivão e Inspetor",orgao:"Governo do RS · Acadepol",
   status:"andamento",tafId:"pc-rs",prazoInscricao:null,
-  resumo:"720 vagas (360 + 360), prova em janeiro/2026 e TAF já realizado. Segue em exame de saúde e sindicância da vida pregressa: Edital nº 244/2026, de 15/12/2026, com o resultado da avaliação psicológica de candidatos por decisão judicial, e Edital nº 245/2026, de 18/12/2026, convocando candidatos por decisão judicial para exame de saúde presencial em 28/12/2026. Homologação ainda sem data.",
+  resumo:"720 vagas (360 + 360), prova em janeiro/2026 e TAF já realizado. Reta final de exame de saúde, avaliação psicológica e sindicância da vida pregressa, com vários atos por decisão judicial: Edital nº 245/2026 (18/12/2026) convocou candidatos sub judice para avaliação médica em 28/12/2026 e o Edital nº 246/2026, de 21/12/2026, incluiu candidata na reserva PcD. Pelo cronograma-base, resultado psicológico após recursos previsto para 22/12/2026, sindicância definitiva em 28/12/2026 e saúde definitiva em 30/12/2026 (datas a confirmar nos editais). Homologação ainda sem data.",
   detalhes:[["Vagas","720"],["Salário","R$ 7.591,52 (desde 10/2026)"],["Escolaridade","Ensino superior + CNH B"],["Banca","Fundatec"]],
   fonteLabel:"Polícia Civil RS (página oficial do concurso)",fonteUrl:"https://www.pc.rs.gov.br/concurso-publico-para-escrivao-e-inspetor-2025"},
  {id:"pc-delegado",nome:"Polícia Civil RS — Delegado",orgao:"Governo do RS · Acadepol",
@@ -2272,46 +2272,46 @@ var CONCURSOS=[
   fonteLabel:"Projeto Bravo (atos da Prefeitura)",fonteUrl:"https://blog.projetobravo.com.br/concurso-guarda-municipal-porto-alegre/"},
  {id:"prf",nome:"PRF — Policial Rodoviário Federal",orgao:"Governo Federal · provas também em Porto Alegre",
   status:"previsto",tafId:null,prazoInscricao:null,
-  resumo:"Sem autorização nem edital até 11/12/2026. A ministra da Gestão afirmou em 12/11/2026 que a PRF pode ter concurso em 2027; há pedido de 269 vagas de policial em análise e a MP nº 1.405/2026 criou 1.000 cargos. Prepare o TAF com antecedência.",
-  detalhes:[["Vagas","Pedido de 269 em análise (sem edital)"],["Salário","R$ 12.253,84"],["Escolaridade","Ensino superior + CNH B"]],
+  resumo:"Sem autorização, banca nem edital até 21/12/2026. Pedido em análise no MGI de 533 vagas (269 de Policial Rodoviário Federal e 264 de Agente Administrativo); a MP nº 1.405/2026 criou 1.000 cargos, o que não autoriza o concurso. Em 14/12/2026 a PRF informou que ainda avalia aderir ao CNU 3 ou fazer concurso próprio. A ministra da Gestão apontou perspectiva de concurso em 2027 — prepare o TAF com antecedência.",
+  detalhes:[["Vagas","Pedido de 533 em análise: 269 policiais + 264 administrativos (sem edital)"],["Salário","R$ 12.253,84"],["Escolaridade","Ensino superior + CNH B"]],
   fonteLabel:"Aprova Concursos (atualizado em 09/12/2026)",fonteUrl:"https://www.aprovaconcursos.com.br/noticias/concurso-prf/"},
  {id:"bm-soldado",nome:"Brigada Militar RS — Soldado (novo concurso)",orgao:"Governo do RS",
   status:"previsto",tafId:"bm",prazoInscricao:null,
-  resumo:"O último concurso de Soldado (1.200 vagas, Edital SD-P 01/2025) foi homologado em novembro/2025. Até 11/12/2026 não há novo edital confirmado — quem treina pelos índices da aba TAF sai na frente quando abrir.",
+  resumo:"O último concurso de Soldado (1.200 vagas, Edital SD-P 01/2025) foi homologado em novembro/2025, com validade até 21/11/2027 e cursos de formação em 2026. Até 21/12/2026 não há novo edital confirmado; a imprensa fala em exigência de nível superior no próximo, mas isso só vale quando o edital sair (a confirmar). Quem treina pelos índices da aba TAF sai na frente.",
   detalhes:[["Último edital","SD-P 01/2025 · 1.200 vagas"],["Salário","R$ 5.944,85 no último edital"],["Escolaridade","Ensino médio"]],
   fonteLabel:"Gran Cursos",fonteUrl:"https://blog.grancursosonline.com.br/concurso-brigada-militar-rs/amp/"},
  {id:"cbmrs-soldado",nome:"Bombeiros RS — Soldado Bombeiro Militar (novo concurso)",orgao:"Governo do RS · CBMRS",
   status:"previsto",tafId:"cbmrs",prazoInscricao:null,
-  resumo:"O concurso de 2025 (400 vagas) ainda gera convocações e curso de formação em 2026. Sem novo edital nem autorização divulgados até 11/12/2026.",
+  resumo:"O concurso de 2025 (400 vagas) ainda gera atos em 2026, incluindo convocações por decisão judicial para exame de saúde e TAF em dezembro/2026. Sem novo edital nem autorização divulgados até 21/12/2026.",
   detalhes:[["Último edital","SD-B 01/2025 · 400 vagas"],["Salário","R$ 5.944,85 no último edital"],["Escolaridade","Ensino médio, até 25 anos, CNH B"]],
   fonteLabel:"Estudo Certeiro",fonteUrl:"https://estudocerteiro.com.br/concurso-cbm-rs/"},
- {id:"trt4",nome:"TRT4 — Técnico e Analista Judiciário",orgao:"Tribunal Regional do Trabalho da 4ª Região · prova em Porto Alegre",
+ {id:"trt4",nome:"TRT4 (TRT/RS) — Técnico e Analista Judiciário",orgao:"Tribunal Regional do Trabalho da 4ª Região (TRT do Rio Grande do Sul) · prova em Porto Alegre",
   status:"andamento",tafId:null,prazoInscricao:null,provaData:"2027-01-31",
-  resumo:"Edital publicado em 22/10/2026, banca FCC, cadastro reserva em 23 cargos de Técnico e Analista Judiciário. Inscrições encerradas em 25/11/2026, com 66.009 inscritos divulgados em 14/12/2026. Prova mantida em 31/01/2027 em Porto Alegre (Técnico de manhã, Analista à tarde), convocação e cartão em 11/01/2027. Agente de Polícia Judicial tem TAF em 08 e 09/05/2027.",
+  resumo:"É o concurso do TRT/RS (Tribunal Regional do Trabalho da 4ª Região). Edital publicado em 22/10/2026, banca FCC, cadastro reserva em 23 cargos de Técnico e Analista Judiciário. Inscrições encerradas em 25/11/2026, com 66.009 inscritos divulgados em 14/12/2026. Convocação e cartão informativo previstos para 11/01/2027 e prova mantida em 31/01/2027 em Porto Alegre (Técnico de manhã, Analista à tarde); resultado preliminar previsto para 23/03/2027. Agente de Polícia Judicial tem TAF em 08 e 09/05/2027.",
   detalhes:[["Vagas","Cadastro reserva (23 cargos)"],["Salário","R$ 9.776,71 (Técnico) a R$ 16.040,88 (Analista)"],
    ["Escolaridade","Ensino superior"],["Banca","FCC"]],
   fonteLabel:"TRT4 (oficial)",fonteUrl:"https://www.trt4.jus.br/portais/trt4/modulos/noticias/51169787"},
  {id:"ghc",nome:"GHC — Grupo Hospitalar Conceição",orgao:"Grupo Hospitalar Conceição · Porto Alegre",
   status:"andamento",tafId:null,prazoInscricao:null,provaData:"2027-01-10",
-  resumo:"Edital nº 03/2026, banca Fundatec: cadastro reserva em 52 cargos de níveis fundamental, técnico e superior (enfermagem, técnicos, administrativos e 36 especialidades médicas). Inscrições encerradas em 04/12/2026. A retificação do Edital nº 07/2026 alterou as datas de homologação preliminar e definitiva de inscritos e a densidade; prova mantida em 10/01/2027, em Porto Alegre.",
+  resumo:"Edital nº 03/2026, banca Fundatec: cadastro reserva em 52 cargos de níveis fundamental, técnico e superior (enfermagem, técnicos, administrativos e 36 especialidades médicas). Inscrições encerradas em 04/12/2026. Locais e horários de prova previstos para 04/01/2027 e prova mantida em 10/01/2027, em Porto Alegre (superior de manhã; fundamental e técnico à tarde). Gabarito preliminar previsto para 12/01/2027, com recurso de 13 a 15/01/2027.",
   detalhes:[["Vagas","Cadastro reserva (52 cargos)"],["Salário","R$ 2.010,60 a R$ 12.974,40"],
    ["Escolaridade","Fundamental, técnico e superior"],["Banca","Fundatec"]],
   fonteLabel:"Nova Concursos",fonteUrl:"https://www.novaconcursos.com.br/portal/noticias/concurso-ghc-rs-edital-publicado/"},
  {id:"canoas-educacao",nome:"Prefeitura de Canoas — Educação",orgao:"Prefeitura de Canoas · região metropolitana",
   status:"andamento",tafId:null,prazoInscricao:null,provaData:"2026-12-20",
-  resumo:"Edital nº 336/2026, banca Instituto Objetiva: 76 vagas imediatas para Técnico de Educação Básica e cadastro reserva para Professor de Educação Infantil. Prova objetiva realizada em 20/12/2026 nas EMEFs Irmão Pedro e Rio de Janeiro. Gabarito preliminar em 21/12/2026, a partir das 14h, e recurso de 22 a 24/12/2026.",
+  resumo:"Edital nº 336/2026, banca Instituto Objetiva: 76 vagas imediatas para Técnico de Educação Básica e cadastro reserva para Professor de Educação Infantil. Prova objetiva realizada em 20/12/2026. Gabarito preliminar divulgado em 21/12/2026, a partir das 14h, com recurso e vista da prova de 22 a 24/12/2026. Gabarito definitivo e resultado preliminar previstos para 19/01/2027 e resultado definitivo da objetiva para 29/01/2027.",
   detalhes:[["Vagas","76 + cadastro reserva"],["Salário","R$ 3.206,27"],
    ["Escolaridade","Ensino médio e superior"],["Banca","Instituto Objetiva"]],
   fonteLabel:"Prefeitura de Canoas (oficial)",fonteUrl:"https://canoas.rs.gov.br/noticias/provas-do-concurso-publico-da-educacao-de-canoas-ocorrem-neste-domingo-20/"},
  {id:"tjrs-juiz",nome:"TJRS — Juiz Substituto",orgao:"Tribunal de Justiça do RS · provas em Porto Alegre",
   status:"andamento",tafId:null,prazoInscricao:null,provaData:"2027-03-07",
-  resumo:"30 vagas + cadastro reserva para Juiz Substituto, banca FGV. Prova objetiva realizada em 13/12/2026, em Porto Alegre; gabarito preliminar publicado pelo Edital nº 0068/2026-DMAG, de 14/12/2026 (DJE), com prazo de recurso já encerrado. Provas escritas em 07/03/2027 (discursiva e sentença cível) e 08/03/2027 (sentença criminal).",
+  resumo:"30 vagas + cadastro reserva para Juiz Substituto, banca FGV. Prova objetiva realizada em 13/12/2026, em Porto Alegre; gabarito preliminar publicado pelo Edital nº 0068/2026-DMAG, de 14/12/2026 (DJE), com recurso já encerrado e gabarito definitivo ainda sem data divulgada (a confirmar). Provas escritas previstas para 07/03/2027 (discursiva e sentença cível) e 08/03/2027 (sentença criminal).",
   detalhes:[["Vagas","30 + cadastro reserva"],["Salário","R$ 30.505,36"],
    ["Escolaridade","Direito + 3 anos de atividade jurídica"],["Banca","FGV"]],
   fonteLabel:"TJRS (oficial — Edital nº 0068/2026-DMAG)",fonteUrl:"https://sei.tjrs.jus.br/sei/publicacoes/controlador_publicacoes.php?acao=publicacao_visualizar&id_orgao_publicacao=0&id_documento=11069114"},
  {id:"igp",nome:"IGP RS — Papiloscopista, Peritos e Técnicos em Perícias",orgao:"Instituto-Geral de Perícias do RS · Porto Alegre",
   status:"andamento",tafId:null,prazoInscricao:null,provaData:null,
-  resumo:"Dois editais em andamento: Perito Criminal, Médico-Legista e Técnico em Perícias (234 vagas, prova em dezembro/2025, já em convocações) e Papiloscopista (40 vagas), retomado após anulação, com prova reaplicada em 11/10/2026 e resultado da objetiva divulgado em 09/12/2026. Resultado preliminar da redação do Papiloscopista divulgado em 15/12/2026 (Edital nº 007/2026, Instituto AOCP), com recurso até as 23h59 de 22/12/2026; avaliação psicológica prevista para 07/03/2027.",
+  resumo:"Dois editais em andamento: Perito Criminal, Médico-Legista e Técnico em Perícias (234 vagas, prova em dezembro/2025, já em convocações) e Papiloscopista (40 vagas), retomado após anulação, com prova reaplicada em 11/10/2026 e resultado da objetiva divulgado em 09/12/2026. resultado preliminar da redação do Papiloscopista divulgado em 15/12/2026 (Edital nº 007/2026, Instituto AOCP), com recurso até as 23h59 de 22/12/2026 no site da banca; avaliação psicológica é a próxima etapa, com data a confirmar (cronograma anterior indicava 07/03/2027).",
   detalhes:[["Vagas","234 + 40 (papiloscopista)"],["Salário","R$ 5.379,89 a R$ 17.078,17"],
    ["Escolaridade","Ensino médio técnico e superior"],["Banca","Fundatec / Instituto AOCP"]],
   fonteLabel:"Folha Dirigida (retomada do papiloscopista)",fonteUrl:"https://folha.qconcursos.com/n/concurso-igp-rs-papiloscopista-retomado-2026"},
@@ -2329,11 +2329,29 @@ var CONCURSOS=[
   fonteLabel:"Meu Preparatório (nota da Prefeitura)",fonteUrl:"https://noticias.meupreparatorio.com.br/concurso-prefeitura-de-cachoeirinha-rs-500-vagas-previstas"},
  {id:"camara-poa",nome:"Câmara Municipal de Porto Alegre (previsto)",orgao:"Câmara Municipal de Porto Alegre",
   status:"previsto",tafId:null,prazoInscricao:null,provaData:null,
-  resumo:"Banca FCC definida em 16/12/2026, com publicação no Portal Nacional de Contratações Públicas: 7 vagas imediatas + cadastro reserva (nível fundamental: ajudante legislativo I, 4 vagas, e oficial de transportes I, 3 vagas; níveis médio/técnico e superior em cadastro reserva). Edital ainda sem data — aguardar o contrato e o edital oficial; confirme cargos, salários e prazos quando o edital sair.",
+  resumo:"Banca FCC definida em 16/12/2026 (Súmula de Dispensa nº 44/2026, no Diário Oficial e no PNCP): 7 vagas imediatas + cadastro reserva em 14 cargos (nível fundamental: ajudante legislativo I, 4 vagas, e oficial de transportes I, 3 vagas; níveis médio/técnico e superior em cadastro reserva). Contrato ainda sem assinatura confirmada e edital sem data até 21/12/2026 — expectativa de início de 2027 é só previsão (a confirmar); salários e prazos só no edital oficial.",
   detalhes:[["Vagas","7 imediatas + cadastro reserva"],
    ["Cargos imediatos","Ajudante legislativo I (4) e oficial de transportes I (3) — nível fundamental"],
    ["Cadastro reserva","Níveis médio/técnico e superior"],["Banca","FCC (definida em 16/12/2026)"]],
-  fonteLabel:"JC Concursos (banca FCC definida)",fonteUrl:"https://jcconcursos.com.br/concurso/concurso-camara-de-porto-alegre-rs-81489"}
+  fonteLabel:"JC Concursos (banca FCC definida)",fonteUrl:"https://jcconcursos.com.br/concurso/concurso-camara-de-porto-alegre-rs-81489"},
+ {id:"ufrgs-substituto",nome:"Professor Substituto — UFRGS (13 vagas)",orgao:"Universidade Federal do Rio Grande do Sul · Porto Alegre",
+  status:"aberto",tafId:null,inicioInscricao:"2026-12-18",prazoInscricao:"2027-01-04",provaData:"2027-01-18",
+  resumo:"Processo seletivo simplificado (Edital nº 12/2026) para Professor Substituto do Magistério Superior: 13 vagas, uma por área, em Porto Alegre. Inscrições ABERTAS de 18/12/2026 até 04/01/2027, só pela internet na página da PROGESP/UFRGS; taxa de R$ 80,00 (20h) ou R$ 110,00 (40h), com pagamento até 07/01/2027. Provas previstas de 18 a 22/01/2027, com cronograma por departamento após o fim das inscrições (a confirmar). É seleção diferente do concurso de Professor efetivo da UFRGS, já encerrado.",
+  detalhes:[["Vagas","13 (1 por área)"],["Salário","R$ 3.518,45 a R$ 8.340,33"],
+   ["Escolaridade","Ensino superior (titulação conforme a área)"],["Banca","UFRGS · PROGESP"]],
+  fonteLabel:"PCI Concursos (Edital nº 12/2026)",fonteUrl:"https://www.pciconcursos.com.br/noticias/ufrgs-rs-abre-processo-seletivo-com-13-vagas-para-professor-substituto"},
+ {id:"sefaz-rs",nome:"Sefaz RS — Auditor-Fiscal e Analista Tributário (previsto)",orgao:"Secretaria da Fazenda do RS · provas previstas em Porto Alegre",
+  status:"previsto",tafId:null,prazoInscricao:null,provaData:null,
+  resumo:"Banca FCC já contratada (contrato publicado em 11/11/2026) para 46 vagas previstas: 29 de Auditor-Fiscal e 17 de Analista Tributário da Receita Estadual, nível superior. Edital ainda SEM data até 21/12/2026: em 08/12/2026 o futuro secretário da Fazenda disse que prefere reavaliar o concurso em janeiro/2027, sem ato oficial de adiamento ou cancelamento. Vagas, salários e prazos só valem quando o edital sair (a confirmar).",
+  detalhes:[["Vagas","46 previstas no contrato (29 + 17) — a confirmar no edital"],
+   ["Escolaridade","Ensino superior"],["Banca","FCC (contratada em novembro/2026)"]],
+  fonteLabel:"Guia Sefaz RS (contrato FCC, atualizado em 09/12/2026)",fonteUrl:"https://profbrunobezerra.com.br/concurso-sefaz-rs/"},
+ {id:"trensurb-aprendiz",nome:"Trensurb — Jovem Aprendiz Estação Educar 2027",orgao:"Empresa de Trens Urbanos de Porto Alegre · Porto Alegre e região",
+  status:"andamento",tafId:null,prazoInscricao:"2026-12-21",provaData:null,
+  resumo:"Processo seletivo do Programa Estação Educar 2027, em parceria com o Senai-RS: 40 vagas de aprendizagem profissional para jovens de famílias de baixa renda, com curso de assistente administrativo e jornada de 20h semanais. Inscrições de 10/12/2026 até 21/12/2026 pelo site da Trensurb — encerradas; acompanhe as próximas etapas no edital oficial.",
+  detalhes:[["Vagas","40 + cadastro reserva"],["Público","Jovens de 14 a 24 anos (regras no edital)"],
+   ["Benefícios","Salário mínimo-hora, vale-transporte, vale-refeição e assistência odontológica"]],
+  fonteLabel:"Trensurb (oficial, gov.br)",fonteUrl:"https://www.gov.br/trensurb/pt-br/assuntos/noticias/estacao-educar-2027-trensurb-abre-selecao-para-programa-de-aprendizagem-profissional"}
 ];
 /* ================= Simulados — banco de questões =================
    Questões de treino escritas para o app, no conteúdo que os editais de
@@ -2362,7 +2380,20 @@ portugues:{nome:"Língua Portuguesa",qs:[
 ["O plural de “mão” é:",["mões","mãos","mães","mans"],1,"Mão faz plural em mãos (não segue o padrão de pão/pães)."],
 ["Complete: “Não fui ao treino ___ estava chovendo.”",["por que","porque","por quê","porquê"],1,"Porque junto e sem acento explica o motivo: porque estava chovendo."],
 ["Complete: “Ele ___ o livro inteiro ontem.”",["ler","leu","lê","lerá"],1,"Ontem pede passado: ele leu."],
-["Em “ele tem um coração de pedra”, há um exemplo de:",["metáfora","hipérbole","eufemismo","ironia"],0,"Coração de pedra é metáfora: compara sem usar “como”."]]},
+["Em “ele tem um coração de pedra”, há um exemplo de:",["metáfora","hipérbole","eufemismo","ironia"],0,"Coração de pedra é metáfora: compara sem usar “como”."],
+["Assinale a frase em que o uso do acento indicativo de crase está correto.",["Chegamos à noite para o treino.","Chegamos a noite para o treino.","Fui à pé até a academia.","Ele se referiu à você."],0,"Crase ocorre diante de palavra feminina determinada: à noite. Não há crase antes de pronome pessoal (você) nem em “a pé”."],
+["Em “Os candidatos, ansiosos, aguardavam o resultado”, as vírgulas isolam:",["um vocativo","um aposto explicativo","um adjunto adverbial deslocado","uma oração subordinada"],1,"“Ansiosos” explica o estado dos candidatos: é aposto (predicativo) isolado por vírgulas."],
+["Qual é o plural correto de “mal-estar”?",["mal-estares","males-estares","mal-estar","males-estar"],0,"Nos compostos com hífen em que o primeiro elemento é invariável, só o segundo vai ao plural: mal-estares."],
+["Complete: “Se eu ___ tempo, faria outro simulado.”",["tivesse","teria","tenha","tinha"],0,"“Se” indicando hipótese pede pretérito do subjuntivo: se eu tivesse."],
+["A palavra “inexorável” significa:",["flexível","que não se pode evitar ou deter","muito rápido","duvidoso"],1,"Inexorável é o que não cede nem pode ser evitado."],
+["Assinale a alternativa com regência verbal correta.",["Cheguei no local da prova cedo.","Cheguei ao local da prova cedo.","Assisti o filme ontem à noite.","Prefiro mais café do que chá."],1,"Chegar pede preposição a: chegar ao local. Assistir (presenciar) pede a, e preferir não aceita “mais... do que”."],
+["Em “Ele estudou muito, portanto foi aprovado”, “portanto” expressa:",["oposição","conclusão","condição","tempo"],1,"Portanto é conjunção conclusiva: apresenta a consequência do estudo."],
+["Qual frase está na voz passiva?",["O professor corrigiu as provas.","As provas foram corrigidas pelo professor.","O professor corrige provas.","Corrigiram-se as provas ontem."],1,"Na voz passiva analítica, o objeto vira sujeito: as provas foram corrigidas."],
+["O aumentativo de “casa” formado corretamente é:",["casona","casarão","casebre","casinha"],1,"Casarão é aumentativo de casa; casebre é casa pobre/pequena e casinha é diminutivo."],
+["Complete: “___ muitos candidatos na sala de prova.”",["Haviam","Havia","Existia","Hão"],1,"Haver no sentido de existir é impessoal: fica na terceira pessoa do singular, havia."],
+["Em “a leitura do edital”, a palavra “leitura” é:",["verbo","substantivo","adjetivo","advérbio"],1,"Precedida de artigo, “leitura” funciona como substantivo."],
+["Assinale a grafia correta.",["benevolente","benivolente","benevolênte","benevolenteh"],0,"A grafia correta é benevolente, sem acento."]
+]},
 matematica:{nome:"Matemática e Raciocínio Lógico",qs:[
 ["Quanto é 15% de 200?",["15","20","30","45"],2,"15% de 200 = 0,15 × 200 = 30."],
 ["Se x + 7 = 15, o valor de x é:",["6","7","8","22"],2,"x = 15 − 7 = 8."],
@@ -2379,7 +2410,20 @@ matematica:{nome:"Matemática e Raciocínio Lógico",qs:[
 ["Uma quantia é dividida na razão 3 para 5, totalizando 40. A maior parte vale:",["15","20","25","30"],2,"São 8 partes de 5; a maior tem 5 partes: 5 × 5 = 25."],
 ["Se 2x − 4 = 10, o valor de x é:",["3","5","7","14"],2,"2x = 14, logo x = 7."],
 ["A área de um retângulo de 7 m por 5 m é:",["12 m²","24 m²","35 m²","70 m²"],2,"Área do retângulo: base × altura = 7 × 5 = 35 m²."],
-["Se todo guarda aprovado fez o TAF e João é um guarda aprovado, então:",["João talvez tenha feito o TAF","João fez o TAF","João não fez o TAF","Nada se pode concluir"],1,"Se todos os aprovados fizeram e João é aprovado, ele fez o TAF."]]},
+["Se todo guarda aprovado fez o TAF e João é um guarda aprovado, então:",["João talvez tenha feito o TAF","João fez o TAF","João não fez o TAF","Nada se pode concluir"],1,"Se todos os aprovados fizeram e João é aprovado, ele fez o TAF."],
+["Quanto é 25% de 360?",["60","75","90","120"],2,"25% é um quarto: 360 ÷ 4 = 90."],
+["Se 3x = 27, o valor de x é:",["6","7","9","12"],2,"x = 27 ÷ 3 = 9."],
+["Um carro percorre 180 km em 3 horas. A velocidade média é:",["50 km/h","60 km/h","70 km/h","90 km/h"],1,"180 ÷ 3 = 60 km/h."],
+["O próximo número da sequência 5, 10, 20, 40 é:",["50","60","80","100"],2,"Cada termo dobra o anterior: 40 × 2 = 80."],
+["Quanto é 7² − 3²?",["16","30","40","58"],2,"49 − 9 = 40."],
+["Uma turma tem 40 alunos e 10 faltaram. A porcentagem de faltas é:",["10%","20%","25%","40%"],2,"10 de 40 é um quarto: 25%."],
+["O máximo divisor comum (MDC) de 12 e 18 é:",["3","6","9","36"],1,"Divisores comuns de 12 e 18: 1, 2, 3 e 6. O maior é 6."],
+["Se um ingresso custa R$ 80,00 e sofre aumento de 10%, passa a custar:",["R$ 84,00","R$ 88,00","R$ 90,00","R$ 98,00"],1,"10% de 80 = 8; 80 + 8 = 88."],
+["A área de um triângulo de base 10 cm e altura 6 cm é:",["16 cm²","30 cm²","60 cm²","120 cm²"],1,"Área do triângulo: base × altura ÷ 2 = 10 × 6 ÷ 2 = 30 cm²."],
+["Negar a frase “Todos os candidatos foram aprovados” resulta em:",["Nenhum candidato foi aprovado","Pelo menos um candidato não foi aprovado","Todos os candidatos foram reprovados","Alguns candidatos foram aprovados"],1,"A negação de “todos” é “pelo menos um não”."],
+["Quanto é 1/2 + 1/4?",["2/6","3/4","1/6","2/4"],1,"1/2 = 2/4; 2/4 + 1/4 = 3/4."],
+["Um atleta faz 12 repetições por série, em 4 séries. O total é:",["36","44","48","52"],2,"12 × 4 = 48 repetições."]
+]},
 informatica:{nome:"Informática",qs:[
 ["No Windows, o atalho Ctrl + C serve para:",["colar","copiar","recortar","fechar a janela"],1,"Ctrl + C copia; Ctrl + V cola; Ctrl + X recorta."],
 ["Um endereço que começa com “https” indica que a conexão é:",["mais rápida","criptografada","gratuita","sem senha"],1,"O “s” do https indica conexão segura, com criptografia."],
@@ -2394,7 +2438,20 @@ informatica:{nome:"Informática",qs:[
 ["Windows e Linux são exemplos de:",["navegadores","sistemas operacionais","antivírus","editores de texto"],1,"São sistemas operacionais: gerenciam o aparelho e os programas."],
 ["A memória RAM é conhecida por ser:",["permanente, guarda tudo desligado","volátil, perde o conteúdo ao desligar","um tipo de impressora","o disco de backup"],1,"A RAM guarda o que está em uso e apaga ao desligar."],
 ["No e-mail, o campo “Cco” serve para:",["enviar com cópia oculta","anexar arquivo","marcar como urgente","responder a todos"],0,"Cco é cópia oculta: os outros destinatários não veem quem recebeu."],
-["O firewall tem a função de:",["acelerar a internet","controlar o tráfego de rede e barrar acessos indevidos","aumentar a memória","limpar arquivos temporários"],1,"Firewall é a barreira que filtra o que entra e sai da rede."]]},
+["O firewall tem a função de:",["acelerar a internet","controlar o tráfego de rede e barrar acessos indevidos","aumentar a memória","limpar arquivos temporários"],1,"Firewall é a barreira que filtra o que entra e sai da rede."],
+["No Word, o atalho Ctrl + Z serve para:",["refazer","desfazer a última ação","salvar","imprimir"],1,"Ctrl + Z desfaz; Ctrl + Y refaz."],
+["A extensão “.xlsx” é típica de:",["planilhas do Excel","apresentações","áudios","imagens"],0,"XLSX é o formato de planilha do Microsoft Excel."],
+["“Malware” é um termo genérico para:",["programas de edição","software malicioso, como vírus e trojans","redes sociais","sistemas operacionais"],1,"Malware reúne vírus, trojans, ransomware e outros programas maliciosos."],
+["Num navegador, o modo de navegação privada (anônima):",["torna o usuário invisível para o provedor","não guarda histórico e cookies no aparelho","impede qualquer vírus","aumenta a velocidade"],1,"O modo privado só evita registros locais; não garante anonimato total."],
+["A função de um roteador doméstico é:",["armazenar arquivos","distribuir a conexão de internet entre os aparelhos da rede local","imprimir documentos","carregar o celular"],1,"O roteador conecta os aparelhos da casa entre si e à internet."],
+["Em uma planilha, a célula B2 é a que fica:",["na coluna B, linha 2","na linha B, coluna 2","na segunda planilha","no canto da tela"],0,"Endereço de célula: letra da coluna + número da linha."],
+["O que é um “link” em uma página da web?",["Um vírus","Um elemento clicável que leva a outra página ou arquivo","Um tipo de fonte","Uma senha"],1,"Link (hiperlink) é a ligação clicável entre páginas e arquivos."],
+["A autenticação em dois fatores aumenta a segurança porque:",["troca a senha todo dia","exige uma segunda confirmação além da senha","apaga o histórico","bloqueia o Wi-Fi"],1,"Mesmo com a senha vazada, o invasor precisa do segundo fator (código, aplicativo etc.)."],
+["“Download” e “upload” significam, respectivamente:",["enviar e baixar","baixar e enviar dados","copiar e colar","abrir e fechar"],1,"Download baixa do servidor para o aparelho; upload envia do aparelho para o servidor."],
+["No Windows, a Lixeira serve para:",["guardar senhas","armazenar temporariamente arquivos excluídos, que podem ser restaurados","acelerar o computador","atualizar o sistema"],1,"Arquivos excluídos vão para a Lixeira e podem ser restaurados antes da exclusão definitiva."],
+["Um arquivo com extensão “.exe”, no Windows, é:",["uma imagem","um programa executável","uma planilha","um documento de texto"],1,"EXE é executável: ao abrir, roda um programa — cuidado com anexos desconhecidos."],
+["A principal função do sistema operacional é:",["editar fotos","gerenciar o hardware e permitir o uso dos programas","navegar na internet","fazer backup automático"],1,"O sistema operacional faz a ponte entre aparelho, programas e usuário."]
+]},
 constitucional:{nome:"Direito Constitucional",qs:[
 ["Qual NÃO é um fundamento da República (art. 1º da Constituição)?",["soberania","cidadania","dignidade da pessoa humana","defesa da paz"],3,"Defesa da paz é princípio das relações internacionais (art. 4º), não fundamento do art. 1º."],
 ["Pelo art. 5º da Constituição, todos são:",["iguais perante a lei","obrigados a votar aos 16 anos","servidores públicos","isentos de impostos"],0,"Art. 5º, caput: todos são iguais perante a lei, sem distinção de qualquer natureza."],
@@ -2409,7 +2466,20 @@ constitucional:{nome:"Direito Constitucional",qs:[
 ["Pelo art. 144, a segurança pública é:",["dever só da polícia","dever do Estado, direito e responsabilidade de todos","assunto apenas municipal","responsabilidade das empresas privadas"],1,"Art. 144, caput: dever do Estado, direito e responsabilidade de todos."],
 ["As guardas municipais, pela Constituição, destinam-se à:",["polícia judiciária estadual","proteção dos bens, serviços e instalações do município","fiscalização de rodovias federais","defesa das fronteiras"],1,"Art. 144, §8º: proteção dos bens, serviços e instalações municipais."],
 ["Ninguém será preso senão:",["por ordem verbal de qualquer autoridade","em flagrante delito ou por ordem escrita e fundamentada de autoridade judiciária competente","por decisão do prefeito","sem motivo, por até 30 dias"],1,"Art. 5º, LXI: flagrante ou ordem judicial escrita e fundamentada."],
-["O devido processo legal garante, entre outros:",["ampla defesa e contraditório","prisão automática do acusado","sigilo absoluto do processo","julgamento sem juiz"],0,"Art. 5º, LIV e LV: ninguém perde bens ou liberdade sem devido processo, com ampla defesa."]]},
+["O devido processo legal garante, entre outros:",["ampla defesa e contraditório","prisão automática do acusado","sigilo absoluto do processo","julgamento sem juiz"],0,"Art. 5º, LIV e LV: ninguém perde bens ou liberdade sem devido processo, com ampla defesa."],
+["São Poderes da União, independentes e harmônicos entre si:",["Legislativo, Executivo e Judiciário","Presidência, Congresso e STF apenas","União, estados e municípios","Ministérios, autarquias e fundações"],0,"Art. 2º da Constituição: Legislativo, Executivo e Judiciário."],
+["O voto no Brasil é obrigatório para:",["maiores de 16 e menores de 18 anos","maiores de 18 e menores de 70 anos","maiores de 70 anos","analfabetos"],1,"Art. 14, §1º: obrigatório dos 18 aos 70; facultativo para 16–18, maiores de 70 e analfabetos."],
+["A casa é asilo inviolável do indivíduo. Ninguém nela pode entrar sem consentimento do morador, salvo, entre outras hipóteses:",["para cobrar imposto","em caso de flagrante delito ou desastre","a pedido de vizinho","para entregar propaganda"],1,"Art. 5º, XI: flagrante, desastre, socorro ou, durante o dia, ordem judicial."],
+["O habeas data serve para:",["libertar preso","assegurar conhecimento ou retificação de informações pessoais em bancos de dados públicos","anular eleição","proteger o meio ambiente"],1,"Art. 5º, LXXII: habeas data protege dados pessoais do impetrante."],
+["A competência para legislar sobre Direito Penal é:",["dos municípios","privativa da União","dos estados apenas","do Distrito Federal apenas"],1,"Art. 22, I: Direito Penal é competência privativa da União."],
+["O Presidente da República é eleito para mandato de:",["4 anos, permitida uma reeleição","5 anos, sem reeleição","4 anos, sem reeleição","6 anos"],0,"Mandato de 4 anos, com possibilidade de uma reeleição consecutiva."],
+["É direito social previsto no art. 6º da Constituição:",["o porte de arma","a moradia","a isenção total de impostos","o voto facultativo"],1,"Art. 6º: educação, saúde, alimentação, trabalho, moradia, transporte, lazer, segurança, previdência, proteção à maternidade e à infância e assistência aos desamparados."],
+["A ação popular pode ser proposta por:",["qualquer cidadão, para anular ato lesivo ao patrimônio público","apenas pelo Ministério Público","apenas por deputados","qualquer empresa estrangeira"],0,"Art. 5º, LXXIII: qualquer cidadão é parte legítima para a ação popular."],
+["O controle externo da Administração federal, com auxílio do TCU, cabe:",["ao Poder Judiciário","ao Congresso Nacional","à Presidência","ao Ministério Público"],1,"Art. 70 e 71: controle externo pelo Congresso Nacional, com auxílio do Tribunal de Contas da União."],
+["Ninguém será considerado culpado até:",["a prisão em flagrante","o trânsito em julgado de sentença penal condenatória","a denúncia do Ministério Público","o inquérito policial"],1,"Art. 5º, LVII: presunção de inocência até o trânsito em julgado."],
+["A saúde, pela Constituição, é:",["direito de todos e dever do Estado","serviço apenas para quem paga plano","dever exclusivo dos municípios","direito apenas de servidores"],0,"Art. 196: saúde é direito de todos e dever do Estado, garantido por políticas sociais e econômicas."],
+["O Distrito Federal:",["pode ser dividido em municípios","não pode ser dividido em municípios","é um município","não elege deputados"],1,"Art. 32: ao Distrito Federal são atribuídas competências de estado e município, vedada sua divisão em municípios."]
+]},
 administrativo:{nome:"Direito Administrativo",qs:[
 ["Os atos administrativos gozam de presunção de:",["ilegalidade","legitimidade e veracidade","sigilo eterno","irreversibilidade"],1,"Presume-se que o ato administrativo é legítimo até prova em contrário."],
 ["A atual Lei de Licitações e Contratos é a Lei:",["nº 8.666/1993","nº 14.133/2021","nº 9.784/1999","nº 12.527/2011"],1,"A Lei nº 14.133/2021 é a nova Lei de Licitações."],
@@ -2424,7 +2494,20 @@ administrativo:{nome:"Direito Administrativo",qs:[
 ["A responsabilidade civil do Estado por danos de seus agentes é, em regra:",["subjetiva, exige provar culpa do agente","objetiva, pelo risco administrativo (art. 37, §6º)","inexistente","apenas do servidor, nunca do Estado"],1,"Art. 37, §6º: responsabilidade objetiva, com direito de regresso contra o agente culpado."],
 ["O processo administrativo federal é regulado pela Lei:",["nº 9.784/1999","nº 8.666/1993","nº 11.343/2006","nº 7.210/1984"],0,"Lei nº 9.784/1999 regula o processo administrativo no âmbito federal."],
 ["O cargo em comissão é de:",["provimento por concurso apenas","livre nomeação e exoneração","mandato de 8 anos","eleição popular"],1,"Cargo em comissão: livre nomeação e exoneração, para direção, chefia e assessoramento."],
-["O princípio da impessoalidade veda, entre outros:",["a publicidade dos atos","a promoção pessoal de autoridades em obras públicas","o concurso público","a transparência"],1,"A publicidade oficial não pode promover nomes ou imagens de autoridades."]]},
+["O princípio da impessoalidade veda, entre outros:",["a publicidade dos atos","a promoção pessoal de autoridades em obras públicas","o concurso público","a transparência"],1,"A publicidade oficial não pode promover nomes ou imagens de autoridades."],
+["O princípio da legalidade, para a Administração Pública, significa que ela só pode fazer:",["o que não for proibido","o que a lei autoriza ou determina","o que o chefe mandar","o que for mais barato"],1,"Diferente do particular, a Administração só atua conforme a lei."],
+["São atributos do ato administrativo:",["presunção de legitimidade, imperatividade e autoexecutoriedade","apenas publicidade","sigilo e gratuidade","irrevogabilidade absoluta"],0,"Atributos clássicos: presunção de legitimidade/veracidade, imperatividade, autoexecutoriedade e tipicidade."],
+["A anulação de um ato administrativo ilegal pode ser feita:",["apenas pelo Judiciário","pela própria Administração ou pelo Judiciário","apenas pelo Legislativo","por qualquer cidadão"],1,"Autotutela (Súmula 473 do STF): a Administração anula os próprios atos ilegais; o Judiciário também pode."],
+["A revogação de um ato administrativo ocorre por motivo de:",["ilegalidade","conveniência e oportunidade","erro de digitação","determinação do cidadão"],1,"Revoga-se ato válido, mas inconveniente ou inoportuno, respeitados os direitos adquiridos."],
+["A licitação é, em regra:",["facultativa para compras públicas","obrigatória para contratações da Administração, salvo exceções legais","proibida para obras","feita apenas verbalmente"],1,"Art. 37, XXI, da Constituição: licitação é a regra; dispensa e inexigibilidade são exceções previstas em lei."],
+["O poder de polícia administrativa permite ao Estado:",["prender sem ordem judicial em qualquer caso","limitar direitos individuais em favor do interesse público, nos termos da lei","criar impostos","julgar crimes"],1,"Poder de polícia é a limitação administrativa de direitos para proteger o interesse coletivo."],
+["Servidor público estável só perde o cargo, entre outras hipóteses:",["por decisão do chefe imediato","mediante processo administrativo com ampla defesa ou sentença judicial transitada em julgado","ao completar 10 anos","por reclamação de cidadão"],1,"Art. 41 da Constituição: perda do cargo do estável exige processo com contraditório e ampla defesa ou decisão judicial."],
+["A Lei nº 9.784/1999 regula:",["o processo administrativo no âmbito da Administração Pública federal","as licitações","o regime dos servidores estaduais","o Código de Trânsito"],0,"Lei nº 9.784/1999 é a lei federal do processo administrativo."],
+["Autarquia é:",["empresa privada contratada","pessoa jurídica de direito público, criada por lei, com autonomia administrativa","órgão sem personalidade jurídica","fundação privada"],1,"Autarquia integra a Administração indireta e é criada por lei específica."],
+["O princípio da publicidade exige que os atos administrativos sejam:",["sigilosos por regra","divulgados, salvo hipóteses legais de sigilo","publicados apenas em jornal privado","conhecidos só pelos chefes"],1,"Publicidade é regra; sigilo é exceção prevista em lei (ex.: segurança do Estado, intimidade)."],
+["Concessão de serviço público é a delegação feita:",["sem licitação, a qualquer empresa","mediante licitação, a pessoa jurídica ou consórcio, por prazo determinado","apenas a servidores","por tempo indeterminado e sem contrato"],1,"Lei nº 8.987/1995: concessão exige licitação e contrato por prazo determinado."],
+["O estágio probatório do servidor nomeado para cargo efetivo dura:",["1 ano","2 anos","3 anos","5 anos"],2,"Art. 41: estabilidade após 3 anos de efetivo exercício, com avaliação de desempenho."]
+]},
 penal:{nome:"Direito Penal e Processual Penal",qs:[
 ["Age com dolo quem:",["não percebe o risco","quer o resultado ou assume o risco de produzi-lo","age por acidente inevitável","está dormindo"],1,"Dolo é vontade de produzir o resultado ou assumir o risco (art. 18 do Código Penal)."],
 ["A legítima defesa é uma causa de:",["aumento de pena","exclusão da ilicitude","prescrição","extinção do processo"],1,"Art. 23 do Código Penal: legítima defesa exclui a ilicitude do fato."],
@@ -2437,7 +2520,20 @@ penal:{nome:"Direito Penal e Processual Penal",qs:[
 ["Na Lei de Drogas (nº 11.343/2006), o porte para consumo pessoal:",["é punido com prisão de 5 anos","não prevê pena de prisão, mas medidas como advertência e prestação de serviços","é sempre tráfico","não é infração nenhuma"],1,"Art. 28: advertência, serviços à comunidade e medida educativa — sem prisão."],
 ["O abuso de autoridade é crime previsto na Lei:",["nº 13.869/2019","nº 8.069/1990","nº 9.503/1997","nº 7.210/1984"],0,"Lei nº 13.869/2019 define os crimes de abuso de autoridade."],
 ["Pelo ECA, criança é a pessoa com até:",["10 anos incompletos","12 anos incompletos","14 anos incompletos","18 anos incompletos"],1,"ECA, art. 2º: criança até 12 anos incompletos; adolescente, de 12 a 18."],
-["A prescrição, no direito penal, é causa de:",["aumento da pena","extinção da punibilidade pelo decurso do tempo","prisão preventiva","progressão de regime"],1,"Passado o prazo legal sem punição, extingue-se a punibilidade."]]},
+["A prescrição, no direito penal, é causa de:",["aumento da pena","extinção da punibilidade pelo decurso do tempo","prisão preventiva","progressão de regime"],1,"Passado o prazo legal sem punição, extingue-se a punibilidade."],
+["O crime de furto consiste em:",["subtrair coisa alheia móvel, para si ou para outrem","obter vantagem mediante fraude","destruir coisa alheia","ameaçar alguém de mal injusto"],0,"Art. 155 do Código Penal: subtrair coisa alheia móvel."],
+["O roubo se diferencia do furto porque envolve:",["uso de veículo","violência ou grave ameaça","valor elevado","participação de menor"],1,"Art. 157: subtração mediante violência ou grave ameaça é roubo."],
+["Quem, por erro de tipo, imagina estar agindo licitamente, pode ter excluído:",["o dolo","a pena sempre","o processo","a vítima"],0,"Erro de tipo essencial exclui o dolo; pode restar culpa, se prevista."],
+["A legítima defesa exige, entre outros requisitos:",["agressão injusta, atual ou iminente, e uso moderado dos meios necessários","vingança posterior","autorização judicial prévia","proporcionalidade absoluta de armas"],0,"Art. 25 do Código Penal define a legítima defesa."],
+["O estado de necessidade ocorre quando o agente:",["pratica o fato para salvar direito próprio ou alheio de perigo atual não provocado por sua vontade","age por vingança","desconhece a lei","cumpre ordem de superior"],0,"Art. 24 do Código Penal: perigo atual, inevitável de outro modo."],
+["A maioridade penal no Brasil é aos:",["16 anos","18 anos","21 anos","14 anos"],1,"Art. 228 da Constituição: menores de 18 anos são penalmente inimputáveis."],
+["O interrogatório do acusado, no processo penal, é:",["prova proibida","meio de defesa e de prova, com direito ao silêncio","feito sem advogado sempre","apenas escrito"],1,"O acusado pode permanecer em silêncio sem que isso seja usado contra ele (art. 5º, LXIII, da Constituição)."],
+["A prisão em flagrante pode ser efetuada:",["apenas por policiais","por qualquer pessoa do povo, devendo a autoridade policial efetuá-la","apenas com mandado","apenas durante o dia"],1,"Art. 301 do CPP: qualquer pessoa pode prender quem está em flagrante delito."],
+["O crime de peculato é praticado por:",["particular contra a Administração","funcionário público que se apropria de bem de que tem a posse em razão do cargo","juiz em sentença","testemunha em depoimento"],1,"Art. 312 do Código Penal: peculato é crime próprio de funcionário público."],
+["A prescrição, no Direito Penal, é causa de:",["aumento de pena","extinção da punibilidade pelo decurso do tempo","início do processo","prisão preventiva"],1,"Passado o prazo legal sem punição, extingue-se a punibilidade."],
+["Homicídio qualificado é aquele praticado, por exemplo:",["em legítima defesa","por motivo torpe ou com emprego de meio cruel","por acidente","sem intenção"],1,"Art. 121, §2º: qualificadoras como motivo torpe, meio cruel, emboscada etc."],
+["O princípio da presunção de inocência impede:",["a investigação policial","tratar o acusado como culpado antes do trânsito em julgado","a prisão preventiva fundamentada","o oferecimento de denúncia"],1,"Ninguém é culpado até o trânsito em julgado da condenação."]
+]},
 transito:{nome:"Legislação de Trânsito",qs:[
 ["O Código de Trânsito Brasileiro é a Lei:",["nº 9.503/1997","nº 13.022/2014","nº 8.078/1990","nº 11.340/2006"],0,"CTB: Lei nº 9.503, de 23 de setembro de 1997."],
 ["Sem sinalização, a velocidade máxima numa via arterial urbana é:",["30 km/h","40 km/h","60 km/h","80 km/h"],2,"Art. 61 do CTB: local 30, coletora 40, arterial 60, trânsito rápido 80 km/h."],
@@ -2448,7 +2544,20 @@ transito:{nome:"Legislação de Trânsito",qs:[
 ["Uma infração gravíssima soma quantos pontos na CNH?",["3 pontos","4 pontos","5 pontos","7 pontos"],3,"Leve 3, média 4, grave 5 e gravíssima 7 pontos."],
 ["Sem nenhuma infração gravíssima no período, o limite de pontos para suspensão é:",["20 pontos","30 pontos","40 pontos","50 pontos"],2,"Lei nº 14.071/2020: 40 pontos sem gravíssima; 30 com uma; 20 com duas ou mais."],
 ["Segurar o celular ao volante é infração:",["leve","média","grave","gravíssima"],3,"Art. 252, parágrafo único, do CTB: infração gravíssima."],
-["Na ordem de prevalência da sinalização, vem primeiro:",["as regras gerais de circulação","a sinalização vertical","o semáforo","as ordens do agente de trânsito"],3,"Art. 89 do CTB: agente, depois semáforo, depois sinalização, depois as regras gerais."]]},
+["Na ordem de prevalência da sinalização, vem primeiro:",["as regras gerais de circulação","a sinalização vertical","o semáforo","as ordens do agente de trânsito"],3,"Art. 89 do CTB: agente, depois semáforo, depois sinalização, depois as regras gerais."],
+["A velocidade máxima em via urbana arterial, sem sinalização, é de:",["40 km/h","60 km/h","80 km/h","30 km/h"],1,"CTB, art. 61: arterial 60 km/h; coletora 40; local 30."],
+["O teste do etilômetro (bafômetro) serve para:",["medir a velocidade","constatar a concentração de álcool no organismo do condutor","verificar os pneus","medir a pressão arterial"],1,"O etilômetro mede o álcool no ar alveolar expirado."],
+["O uso do cinto de segurança é obrigatório:",["apenas para o motorista","para condutor e passageiros, em todas as vias","apenas em rodovias","apenas à noite"],1,"Art. 65 do CTB: cinto obrigatório para todos os ocupantes."],
+["A Carteira Nacional de Habilitação (CNH) categoria B permite dirigir:",["motocicletas","automóveis de passeio","caminhões","ônibus"],1,"Categoria B: veículos de passeio até 3.500 kg e 8 lugares, além do condutor."],
+["Avançar o sinal vermelho do semáforo é infração:",["leve","média","grave","gravíssima"],3,"Art. 208 do CTB: avançar sinal vermelho é infração gravíssima."],
+["A distância de segurança em relação ao veículo da frente serve para:",["economizar combustível","evitar colisão em caso de freada brusca","ultrapassar mais rápido","reduzir o desgaste dos pneus apenas"],1,"Manter distância permite reagir e frear sem bater."],
+["Em cruzamento sem sinalização, a preferência é de quem:",["chegou por último","vem pela direita do condutor","está com pressa","buzina primeiro"],1,"Art. 29, III, do CTB: preferência de quem vem pela direita."],
+["O pedestre que atravessa na faixa de segurança tem:",["nenhuma preferência","preferência de passagem, devendo o condutor parar","obrigação de correr","preferência apenas à noite"],1,"Art. 70 do CTB: o pedestre na faixa tem preferência."],
+["Usar celular ao volante, segurando o aparelho, é infração:",["leve","média","gravíssima","não é infração"],2,"Art. 252, parágrafo único: manusear celular ao dirigir é infração gravíssima."],
+["A placa de regulamentação “Pare” (R-1) tem formato:",["triangular","octogonal (oito lados)","circular","retangular"],1,"A placa Pare é octogonal, vermelha, reconhecida no mundo todo."],
+["Dirigir sem possuir CNH é infração:",["leve","média","grave","gravíssima"],3,"Art. 162, I, do CTB: dirigir sem habilitação é infração gravíssima."],
+["Em rodovia de pista simples, a ultrapassagem deve ser feita:",["pela direita, sempre","pela esquerda, com segurança e sinalização","pelo acostamento","sem sinalizar"],1,"Ultrapassa-se pela esquerda, após certificar-se da segurança e sinalizar."]
+]},
 seguranca:{nome:"Segurança Pública, Guardas e Primeiros Socorros",qs:[
 ["O Estatuto Geral das Guardas Municipais é a Lei:",["nº 13.022/2014","nº 9.503/1997","nº 8.429/1992","nº 11.343/2006"],0,"Lei nº 13.022/2014 institui normas gerais para as guardas municipais."],
 ["Entre as competências gerais da guarda municipal está:",["julgar crimes","colaborar com a segurança pública e proteger bens e serviços do município","comandar a polícia militar","fiscalizar fronteiras"],1,"Art. 5º da Lei nº 13.022/2014: proteção municipal e colaboração com os demais órgãos."],
@@ -2459,7 +2568,20 @@ seguranca:{nome:"Segurança Pública, Guardas e Primeiros Socorros",qs:[
 ["Em queimadura térmica, o cuidado correto é:",["passar pasta de dente","resfriar com água corrente em temperatura ambiente","estourar as bolhas","aplicar gelo direto"],1,"Água corrente por vários minutos; nada de pasta, gelo ou estourar bolhas."],
 ["O Estatuto da Criança e do Adolescente assegura prioridade:",["apenas na escola","absoluta na efetivação dos direitos da criança e do adolescente","só para adolescentes infratores","nenhuma prioridade"],1,"Art. 4º do ECA: prioridade absoluta, dever da família, da comunidade, da sociedade e do poder público."],
 ["O Estatuto da Pessoa Idosa é a Lei:",["nº 10.741/2003","nº 8.069/1990","nº 13.146/2015","nº 9.394/1996"],0,"Lei nº 10.741/2003, o Estatuto da Pessoa Idosa (60 anos ou mais)."],
-["Numa abordagem, o agente deve:",["dispensar identificação","identificar-se, explicar o motivo e respeitar os direitos do abordado","revistar sem qualquer fundamento","usar força como primeira opção"],1,"Abordagem legal exige fundada suspeita, identificação e respeito aos direitos."]]},
+["Numa abordagem, o agente deve:",["dispensar identificação","identificar-se, explicar o motivo e respeitar os direitos do abordado","revistar sem qualquer fundamento","usar força como primeira opção"],1,"Abordagem legal exige fundada suspeita, identificação e respeito aos direitos."],
+["Diante de uma pessoa inconsciente que não respira normalmente, a primeira conduta é:",["oferecer água","acionar o socorro (192/193) e iniciar compressões torácicas","colocar sentado","esperar 10 minutos"],1,"Parada cardiorrespiratória: chamar ajuda e começar RCP com compressões no centro do peito."],
+["A Lei nº 13.022/2014 trata:",["do Estatuto Geral das Guardas Municipais","do Código de Trânsito","da Lei de Drogas","do Estatuto do Idoso"],0,"Lei nº 13.022/2014 é o Estatuto Geral das Guardas Municipais."],
+["A guarda municipal, pela Constituição, destina-se à proteção:",["das fronteiras","dos bens, serviços e instalações do município","dos presídios federais","das rodovias estaduais"],1,"Art. 144, §8º: proteção dos bens, serviços e instalações municipais."],
+["Em caso de sangramento intenso em um membro, a conduta inicial é:",["aplicar torniquete de imediato em qualquer sangramento","comprimir o local com pano limpo e elevar o membro, acionando socorro","lavar com álcool","não tocar na vítima"],1,"Pressão direta e elevação controlam a maioria dos sangramentos até o socorro chegar."],
+["O número de emergência da Polícia Militar é:",["190","192","193","199"],0,"190 PM; 192 SAMU; 193 Bombeiros; 199 Defesa Civil."],
+["A Lei Maria da Penha (nº 11.340/2006) cria mecanismos para coibir:",["crimes de trânsito","a violência doméstica e familiar contra a mulher","crimes ambientais","fraudes bancárias"],1,"A lei protege a mulher contra violência doméstica e familiar."],
+["Uso progressivo da força significa:",["usar sempre a força máxima","empregar a força de forma proporcional e escalonada, conforme a resistência e o risco","nunca usar força","usar força apenas com armas"],1,"A força deve ser proporcional, necessária e escalonada."],
+["Em uma queimadura térmica leve, a conduta correta é:",["passar manteiga ou pasta de dente","resfriar com água corrente em temperatura ambiente e proteger o local","estourar as bolhas","aplicar gelo diretamente por muito tempo"],1,"Água corrente alivia e limita a lesão; nada de receitas caseiras nem estourar bolhas."],
+["O Estatuto da Criança e do Adolescente (ECA) é a Lei:",["nº 8.069/1990","nº 10.741/2003","nº 11.343/2006","nº 13.146/2015"],0,"ECA: Lei nº 8.069/1990."],
+["Diante de um princípio de incêndio em óleo de cozinha, deve-se:",["jogar água","desligar o fogo e abafar com tampa ou pano úmido, sem usar água","soprar as chamas","levar a panela para a rua correndo"],1,"Água em óleo quente espalha o fogo; o correto é abafar e desligar a fonte de calor."],
+["A abordagem policial deve respeitar, entre outros, o princípio da:",["vingança","legalidade e da dignidade da pessoa humana","publicidade do abordado","força máxima"],1,"Toda atuação de segurança pública é limitada pela lei e pelos direitos fundamentais."],
+["Em caso de engasgo em adulto consciente que não consegue falar nem tossir, a manobra indicada é:",["dar tapas nas costas com a pessoa deitada","compressões abdominais (manobra de Heimlich)","oferecer água","colocar o dedo na garganta"],1,"Obstrução total das vias aéreas: compressões abdominais até desobstruir ou a vítima desmaiar."]
+]},
 atualidades:{nome:"Atualidades e Conhecimentos Gerais",qs:[
 ["A capital do Rio Grande do Sul é Porto Alegre, banhada pelo:",["rio Amazonas","lago Guaíba","rio São Francisco","oceano Pacífico"],1,"Porto Alegre fica às margens do lago Guaíba."],
 ["O Rio Grande do Sul faz fronteira internacional com:",["Paraguai e Bolívia","Uruguai e Argentina","Chile e Peru","Colômbia e Venezuela"],1,"Fronteira ao sul com o Uruguai e a oeste com a Argentina."],
@@ -2470,7 +2592,20 @@ atualidades:{nome:"Atualidades e Conhecimentos Gerais",qs:[
 ["O Poder Legislativo federal é exercido pelo:",["Supremo Tribunal Federal","Congresso Nacional, com Câmara dos Deputados e Senado","Presidente da República","Tribunal de Contas"],1,"Congresso Nacional = Câmara dos Deputados + Senado Federal."],
 ["Em maio de 2024, o Rio Grande do Sul sofreu:",["a maior enchente de sua história registrada, com o Guaíba em nível recorde","um terremoto de grande magnitude","a erupção de um vulcão","uma seca que secou o Guaíba"],0,"As chuvas de abril/maio de 2024 causaram a maior tragédia climática do estado."],
 ["O chimarrão, tradição gaúcha, é feito com:",["café torrado","erva-mate e água quente","chá de camomila","cacau"],1,"Erva-mate (Ilex paraguariensis) com água quente, na cuia com bomba."],
-["O Mercosul foi criado pelo Tratado de Assunção, em:",["1960","1991","2005","2015"],1,"Tratado de Assunção, 1991, entre Brasil, Argentina, Paraguai e Uruguai."]]},
+["O Mercosul foi criado pelo Tratado de Assunção, em:",["1960","1991","2005","2015"],1,"Tratado de Assunção, 1991, entre Brasil, Argentina, Paraguai e Uruguai."],
+["A capital do Rio Grande do Sul é:",["Caxias do Sul","Porto Alegre","Pelotas","Santa Maria"],1,"Porto Alegre é a capital gaúcha, às margens do Guaíba."],
+["O rio que banha Porto Alegre e deságua na Lagoa dos Patos é o:",["Rio Uruguai","Rio Jacuí, formando o Guaíba","Rio Paraná","Rio São Francisco"],1,"O Jacuí e outros rios formam o Lago Guaíba, que segue para a Lagoa dos Patos."],
+["A Organização das Nações Unidas (ONU) foi criada em:",["1919","1945","1960","1988"],1,"A ONU nasceu em 1945, após a Segunda Guerra Mundial."],
+["O Brasil é um país de dimensões continentais e possui quantos estados, além do Distrito Federal?",["24","25","26","27"],2,"São 26 estados mais o Distrito Federal, totalizando 27 unidades federativas."],
+["A moeda oficial do Brasil é o:",["peso","real","dólar","cruzeiro"],1,"O real foi implantado em 1994, com o Plano Real."],
+["O maior bioma brasileiro em extensão é:",["a Caatinga","o Cerrado","a Amazônia","a Mata Atlântica"],2,"A Amazônia é o maior bioma do país, ocupando quase metade do território."],
+["Quem exerce a chefia de Estado e de Governo no Brasil é:",["o presidente do Senado","o Presidente da República","o presidente do STF","o governador de São Paulo"],1,"No presidencialismo brasileiro, o Presidente acumula chefia de Estado e de Governo."],
+["O Mercosul é um bloco econômico formado originalmente por:",["Brasil, Argentina, Paraguai e Uruguai","Brasil, Chile, Peru e Colômbia","Estados Unidos, Canadá e México","Portugal, Espanha e Brasil"],0,"Mercosul: Brasil, Argentina, Paraguai e Uruguai como membros fundadores."],
+["A energia gerada pelo movimento das águas em usinas é chamada:",["solar","eólica","hidrelétrica","nuclear"],2,"Usinas hidrelétricas convertem a força da água em eletricidade."],
+["O dia 7 de setembro marca:",["a Proclamação da República","a Independência do Brasil","a abolição da escravatura","a promulgação da Constituição"],1,"7 de setembro de 1822: Independência do Brasil."],
+["A Revolução Farroupilha ocorreu no Rio Grande do Sul entre:",["1822 e 1824","1835 e 1845","1889 e 1891","1930 e 1932"],1,"A Guerra dos Farrapos durou de 1835 a 1845."],
+["O órgão responsável por organizar as eleições no Brasil é:",["o STF","a Justiça Eleitoral (TSE e TREs)","o Congresso Nacional","a Polícia Federal"],1,"A Justiça Eleitoral organiza e fiscaliza as eleições brasileiras."]
+]},
 saude:{nome:"Saúde e SUS",qs:[
 ["A lei orgânica da saúde, que regula o SUS, é a Lei:",["nº 8.080/1990","nº 9.394/1996","nº 8.429/1992","nº 13.022/2014"],0,"Lei nº 8.080/1990 dispõe sobre as condições de promoção, proteção e recuperação da saúde."],
 ["São princípios do SUS:",["universalidade, integralidade e equidade","sigilo, lucro e exclusividade","apenas atendimento de emergência","atendimento só para quem contribui"],0,"Universalidade (todos), integralidade (cuidado completo) e equidade (tratar desigualmente os desiguais)."],
@@ -2485,7 +2620,20 @@ saude:{nome:"Saúde e SUS",qs:[
 ["São exemplos de EPI (equipamento de proteção individual):",["luvas, máscara e óculos de proteção","uniforme social","crachá","prancheta"],0,"EPI protege o trabalhador: luvas, máscara, óculos, avental, entre outros."],
 ["Para controlar a hipertensão arterial, recomenda-se:",["aumentar o sal","reduzir sal, praticar atividade física e seguir o tratamento","parar o remédio quando a pressão baixar","evitar água"],1,"Menos sal, exercício, peso saudável e medicação conforme prescrição."],
 ["O CAPS (Centro de Atenção Psicossocial) atende pessoas com:",["apenas fraturas","sofrimento psíquico e transtornos mentais","doenças dos olhos","problemas dentários"],1,"CAPS é o serviço de saúde mental da rede de atenção psicossocial."],
-["Doenças de notificação compulsória devem ser:",["escondidas da vigilância","comunicadas obrigatoriamente à autoridade de saúde","divulgadas só na imprensa","ignoradas se forem leves"],1,"A notificação alimenta a vigilância epidemiológica e as ações de controle."]]},
+["Doenças de notificação compulsória devem ser:",["escondidas da vigilância","comunicadas obrigatoriamente à autoridade de saúde","divulgadas só na imprensa","ignoradas se forem leves"],1,"A notificação alimenta a vigilância epidemiológica e as ações de controle."],
+["O SUS é regido, entre outros, pelo princípio da:",["universalidade do acesso","cobrança por atendimento","exclusividade para servidores","centralização total na União"],0,"Universalidade, integralidade e equidade são princípios do SUS."],
+["A atenção primária à saúde tem como porta de entrada preferencial:",["o hospital de alta complexidade","a Unidade Básica de Saúde (UBS)","o pronto-socorro","a farmácia privada"],1,"A UBS é a porta de entrada e coordenadora do cuidado na rede."],
+["A vacinação é uma medida de:",["prevenção primária","tratamento cirúrgico","reabilitação","diagnóstico"],0,"Vacinar previne a doença antes que ela ocorra: prevenção primária."],
+["Hipertensão arterial é conhecida como:",["pressão alta","pressão baixa","glicose alta","colesterol alto"],0,"Hipertensão é a elevação persistente da pressão arterial."],
+["O diabetes mellitus se caracteriza por:",["excesso de insulina sempre","hiperglicemia por defeito na secreção ou ação da insulina","falta de ferro","pressão alta"],1,"Diabetes é o aumento da glicose no sangue por problema com a insulina."],
+["A dengue é transmitida principalmente pelo mosquito:",["Anopheles","Aedes aegypti","Culex comum apenas","mosca tsé-tsé"],1,"O Aedes aegypti transmite dengue, zika, chikungunya e febre amarela urbana."],
+["Higienizar as mãos é importante porque:",["substitui vacinas","reduz a transmissão de infecções","cura doenças","dispensa luvas em cirurgia"],1,"A higiene das mãos é a medida mais simples e eficaz contra infecções."],
+["O Cartão Nacional de Saúde (Cartão SUS) serve para:",["cobrar consultas","identificar o usuário e registrar atendimentos no SUS","substituir documento de identidade civil","dar desconto em farmácias privadas"],1,"O cartão identifica o cidadão no sistema público de saúde."],
+["A Estratégia Saúde da Família é composta, basicamente, por:",["apenas médicos especialistas","equipe multiprofissional com agentes comunitários de saúde","apenas enfermeiros","voluntários sem formação"],1,"Médico, enfermeiro, técnicos e agentes comunitários atuam no território."],
+["Sinais clássicos de infarto podem incluir:",["dor no peito que irradia para braço ou mandíbula, suor frio e falta de ar","apenas febre alta","coceira na pele","dor de dente isolada sempre"],0,"Dor torácica opressiva com irradiação exige socorro imediato (192)."],
+["A Lei Orgânica da Saúde é a Lei:",["nº 8.080/1990","nº 8.142/1990 apenas","nº 9.656/1998","nº 10.216/2001"],0,"Lei nº 8.080/1990 dispõe sobre organização e funcionamento do SUS."],
+["O controle social no SUS é exercido, entre outros, por:",["conselhos e conferências de saúde, com participação da comunidade","apenas pelo ministro","empresas de plano de saúde","sindicatos apenas"],0,"A participação da comunidade é diretriz constitucional do SUS."]
+]},
 educacao:{nome:"Educação",qs:[
 ["A Lei de Diretrizes e Bases da Educação Nacional (LDB) é a Lei:",["nº 9.394/1996","nº 8.080/1990","nº 13.022/2014","nº 10.741/2003"],0,"LDB: Lei nº 9.394, de 20 de dezembro de 1996."],
 ["A educação básica brasileira é formada por:",["apenas ensino fundamental","educação infantil, ensino fundamental e ensino médio","ensino médio e superior","creche e faculdade"],1,"Art. 21 da LDB: educação infantil, ensino fundamental e ensino médio."],
@@ -2500,7 +2648,20 @@ educacao:{nome:"Educação",qs:[
 ["A pré-escola, obrigatória, atende crianças de:",["0 a 3 anos","4 e 5 anos","6 a 10 anos","11 a 14 anos"],1,"Educação infantil: creche até 3 anos; pré-escola, 4 e 5 anos, obrigatória."],
 ["O ensino médio é:",["a primeira etapa da educação básica","a etapa final da educação básica","parte do ensino superior","opcional e fora da LDB"],1,"Ensino médio conclui a educação básica, com duração mínima de 3 anos."],
 ["O Fundeb é o fundo que:",["financia a educação básica pública","paga aposentadorias","financia rodovias","sustenta clubes esportivos"],0,"Fundo de Manutenção e Desenvolvimento da Educação Básica."],
-["A formação continuada do professor serve para:",["substituir a graduação","atualizar e aprofundar a prática ao longo da carreira","dispensar o planejamento","reduzir a jornada"],1,"Valorização docente inclui formação inicial e continuada, como manda a LDB."]]},
+["A formação continuada do professor serve para:",["substituir a graduação","atualizar e aprofundar a prática ao longo da carreira","dispensar o planejamento","reduzir a jornada"],1,"Valorização docente inclui formação inicial e continuada, como manda a LDB."],
+["A Base Nacional Comum Curricular (BNCC) define:",["o salário dos professores","as aprendizagens essenciais que todos os alunos devem desenvolver","o calendário de feriados","a merenda escolar"],1,"A BNCC é o documento normativo das aprendizagens essenciais da educação básica."],
+["A educação infantil atende crianças de:",["0 a 5 anos","6 a 10 anos","4 a 17 anos apenas","0 a 3 anos apenas"],0,"Creche (0 a 3 anos) e pré-escola (4 e 5 anos) formam a educação infantil."],
+["A educação básica no Brasil compreende:",["apenas o ensino fundamental","educação infantil, ensino fundamental e ensino médio","apenas o ensino médio","graduação e pós-graduação"],1,"Art. 21 da LDB: educação básica formada por infantil, fundamental e médio."],
+["A matrícula na educação básica é obrigatória dos:",["6 aos 14 anos","4 aos 17 anos","7 aos 18 anos","3 aos 15 anos"],1,"Emenda Constitucional nº 59/2009: obrigatoriedade dos 4 aos 17 anos."],
+["A avaliação formativa tem como principal finalidade:",["punir o aluno","acompanhar a aprendizagem e ajustar o ensino durante o processo","apenas gerar nota final","selecionar os melhores"],1,"Avaliação formativa é contínua e orienta intervenções pedagógicas."],
+["O ensino fundamental no Brasil tem duração de:",["8 anos","9 anos","10 anos","12 anos"],1,"Ensino fundamental de 9 anos, dos 6 aos 14 anos de idade."],
+["A gestão democrática do ensino público é princípio previsto:",["apenas em regimento interno","na Constituição Federal e na LDB","em contrato de trabalho","em lei municipal apenas"],1,"Art. 206, VI, da Constituição e art. 3º, VIII, da LDB."],
+["O Plano Nacional de Educação (PNE) tem vigência de:",["5 anos","10 anos","4 anos","20 anos"],1,"O PNE estabelece metas para um período de dez anos."],
+["A educação especial deve ser oferecida, preferencialmente:",["em escolas separadas sempre","na rede regular de ensino, com apoio especializado quando necessário","apenas em casa","somente na rede privada"],1,"Art. 208, III, da Constituição: atendimento educacional especializado, preferencialmente na rede regular."],
+["O conselho de classe tem como função principal:",["aplicar punições","analisar coletivamente o desempenho e a aprendizagem dos alunos","contratar professores","definir o orçamento da escola"],1,"É instância coletiva de avaliação e decisão pedagógica."],
+["A alfabetização, segundo a BNCC, deve estar consolidada até o:",["1º ano do fundamental","2º ano do fundamental","5º ano do fundamental","9º ano do fundamental"],1,"A BNCC prevê alfabetização até o fim do 2º ano do ensino fundamental."],
+["O FUNDEB é um fundo destinado a:",["financiar a educação básica pública","pagar aposentadorias","construir estradas","financiar universidades privadas"],0,"O FUNDEB financia a manutenção e o desenvolvimento da educação básica."]
+]},
 previdencia:{nome:"Previdência Social",qs:[
 ["O regime previdenciário dos trabalhadores com carteira assinada (CLT) é o:",["RPPS","RGPS, administrado pelo INSS","regime dos militares","fundo de pensão privado obrigatório"],1,"Regime Geral de Previdência Social, gerido pelo INSS."],
 ["O RPPS é o regime próprio dos:",["trabalhadores autônomos","servidores públicos titulares de cargo efetivo","empresários","estudantes"],1,"Regime Próprio de Previdência Social, dos servidores efetivos."],
@@ -2511,7 +2672,20 @@ previdencia:{nome:"Previdência Social",qs:[
 ["O BPC (Benefício de Prestação Continuada) é:",["uma aposentadoria contributiva","benefício assistencial de um salário mínimo para idoso ou pessoa com deficiência de baixa renda","um empréstimo","pago apenas a servidores"],1,"BPC/LOAS: assistencial, sem necessidade de contribuição, para quem comprova baixa renda."],
 ["A contribuição do empregado ao INSS é:",["paga só pela empresa","descontada do salário, com alíquotas progressivas","opcional","igual para todos os salários"],1,"Desconto em folha, com alíquotas progressivas por faixa salarial."],
 ["Carência, na Previdência, é:",["o tempo de espera no atendimento","o número mínimo de contribuições para ter direito ao benefício","a idade mínima","o valor do benefício"],1,"Exemplo: auxílio por incapacidade exige, em regra, 12 contribuições."],
-["Um instituto municipal de previdência, como o IPREC, administra:",["o RGPS nacional","o regime próprio dos servidores do município","o FGTS","o seguro-desemprego"],1,"Institutos municipais gerem o RPPS dos servidores locais."]]},
+["Um instituto municipal de previdência, como o IPREC, administra:",["o RGPS nacional","o regime próprio dos servidores do município","o FGTS","o seguro-desemprego"],1,"Institutos municipais gerem o RPPS dos servidores locais."],
+["O Regime Geral de Previdência Social (RGPS) é administrado pelo:",["INSS","Banco Central","Ministério da Educação","TCU"],0,"O INSS concede e mantém os benefícios do RGPS."],
+["A aposentadoria por idade urbana exige, em regra, idade mínima de:",["60 anos para ambos","65 anos para homens e 62 para mulheres, além do tempo de contribuição","55 anos para ambos","70 anos para ambos"],1,"Após a reforma de 2019: 65 anos (homem) e 62 anos (mulher), com tempo mínimo de contribuição."],
+["O auxílio por incapacidade temporária (antigo auxílio-doença) é devido ao segurado que:",["completa 65 anos","fica temporariamente incapaz para o trabalho por doença ou acidente","tem filho recém-nascido","fica desempregado"],1,"Benefício para incapacidade temporária, comprovada em perícia."],
+["O salário-maternidade é devido:",["apenas a servidoras públicas","à segurada por motivo de parto, adoção ou guarda para adoção","somente ao pai","apenas em caso de gêmeos"],1,"Benefício de 120 dias, em regra, para parto ou adoção."],
+["A pensão por morte é paga:",["ao segurado aposentado","aos dependentes do segurado falecido","ao empregador","apenas a filhos maiores de 21 anos"],1,"Pensão protege os dependentes do segurado que falece."],
+["O Benefício de Prestação Continuada (BPC/LOAS) é:",["uma aposentadoria","benefício assistencial de um salário mínimo a idoso ou pessoa com deficiência de baixa renda","um seguro-desemprego","uma pensão por morte"],1,"BPC é assistencial, sem exigir contribuição, com critério de renda."],
+["Contribuinte individual é, por exemplo:",["o empregado com carteira assinada","o trabalhador autônomo que presta serviços por conta própria","o aposentado","o estagiário"],1,"Autônomos e profissionais liberais são contribuintes individuais."],
+["O teto dos benefícios do RGPS é:",["igual ao salário mínimo","valor máximo pago pelo INSS, reajustado periodicamente","ilimitado","definido por cada empresa"],1,"Nenhum benefício do RGPS supera o teto previdenciário vigente."],
+["A carência é:",["o tempo de espera no atendimento","o número mínimo de contribuições para ter direito a determinado benefício","a idade mínima","o valor da contribuição"],1,"Ex.: auxílio por incapacidade exige, em regra, 12 contribuições mensais."],
+["O segurado facultativo é aquele que:",["é obrigado a contribuir","contribui por vontade própria, sem exercer atividade remunerada obrigatória","nunca pode se aposentar","é apenas o empregador"],1,"Estudantes e donas de casa, por exemplo, podem contribuir como facultativos."],
+["O acidente de trabalho deve ser comunicado à Previdência por meio:",["da CAT (Comunicação de Acidente de Trabalho)","de boletim de ocorrência apenas","de atestado escolar","não precisa comunicar"],0,"A CAT formaliza o acidente ou doença relacionada ao trabalho."],
+["A aposentadoria por incapacidade permanente exige:",["apenas idade avançada","incapacidade total e permanente para o trabalho, sem possibilidade de reabilitação","35 anos de contribuição sempre","ser servidor público"],1,"Antiga aposentadoria por invalidez, concedida após perícia médica."]
+]},
 administracao:{nome:"Administração e Gestão Pública",qs:[
 ["As funções clássicas da administração (Fayol) são:",["planejar, organizar, dirigir e controlar","comprar, vender e lucrar","contratar e demitir apenas","arquivar e protocolar"],0,"PODC: Planejar, Organizar, Dirigir e Controlar."],
 ["Na análise SWOT, forças e fraquezas são fatores:",["externos","internos da organização","apenas financeiros","do governo"],1,"Forças/fraquezas: ambiente interno. Oportunidades/ameaças: ambiente externo."],
@@ -2524,7 +2698,20 @@ administracao:{nome:"Administração e Gestão Pública",qs:[
 ["A LOA é a lei que:",["define as diretrizes do orçamento","estima receitas e fixa despesas do ano seguinte","planeja quatro anos de governo","cria tributos"],1,"Lei Orçamentária Anual: o orçamento de cada ano."],
 ["O PPA (Plano Plurianual) tem vigência de:",["1 ano","2 anos","4 anos","10 anos"],2,"PPA planeja as ações do governo por quatro anos; a LDO orienta cada orçamento anual."],
 ["A Lei de Acesso à Informação (nº 12.527/2011) garante:",["sigilo de todos os atos","o direito de qualquer pessoa pedir informações aos órgãos públicos","apenas jornalistas podem pedir dados","que nada seja publicado"],1,"Transparência é a regra; sigilo, a exceção fundamentada."],
-["Gestão por resultados significa:",["ignorar metas","definir metas, medir indicadores e corrigir o rumo","trabalhar sem planejamento","focar só no gasto"],1,"Planejar metas, acompanhar indicadores e prestar contas do resultado."]]},
+["Gestão por resultados significa:",["ignorar metas","definir metas, medir indicadores e corrigir o rumo","trabalhar sem planejamento","focar só no gasto"],1,"Planejar metas, acompanhar indicadores e prestar contas do resultado."],
+["No ciclo PDCA, as etapas são:",["planejar, executar, verificar e agir","produzir, vender, cobrar e arquivar","pensar, decidir, contratar e demitir","prever, gastar, conferir e encerrar"],0,"PDCA: Plan, Do, Check, Act — melhoria contínua."],
+["A missão de uma organização expressa:",["seu lucro anual","sua razão de existir e o propósito que cumpre","seu organograma","seus concorrentes"],1,"Missão é o propósito; visão é onde quer chegar; valores são os princípios."],
+["Eficiência, eficácia e efetividade significam, respectivamente:",["fazer certo o processo, atingir o objetivo e gerar impacto positivo","gastar mais, vender mais e contratar mais","planejar, executar e arquivar","rapidez, preço e qualidade apenas"],0,"Eficiência é o meio; eficácia, o resultado; efetividade, o impacto."],
+["A departamentalização por funções agrupa atividades por:",["produto vendido","especialidade, como finanças, pessoas e operações","cidade atendida","cliente"],1,"Departamentalização funcional reúne atividades semelhantes sob a mesma chefia."],
+["A gestão por processos busca:",["isolar cada setor","organizar o trabalho em fluxos que geram valor ao usuário","eliminar qualquer controle","aumentar a burocracia"],1,"Processos atravessam setores para entregar resultado ao cidadão/cliente."],
+["Indicadores de desempenho (KPIs) servem para:",["punir funcionários","medir resultados e apoiar decisões","substituir o planejamento","definir salários apenas"],1,"Quem não mede não gerencia: indicadores mostram se as metas estão sendo atingidas."],
+["A Lei de Acesso à Informação (nº 12.527/2011) garante ao cidadão:",["acesso a informações públicas, salvo sigilo legal","acesso a senhas de servidores","isenção de impostos","prioridade em concursos"],0,"Transparência é regra; sigilo, exceção fundamentada."],
+["Governança pública envolve, entre outros princípios:",["transparência, integridade, prestação de contas e participação","sigilo absoluto","centralização total","ausência de controle"],0,"Boa governança combina direção, monitoramento e avaliação com integridade."],
+["O planejamento estratégico define:",["apenas tarefas do dia","objetivos de longo prazo e caminhos para alcançá-los","a escala de plantão","o cardápio do refeitório"],1,"Estratégia olha o longo prazo e posiciona a organização."],
+["A matriz SWOT (FOFA) analisa:",["forças, oportunidades, fraquezas e ameaças","salários e benefícios","estoque e vendas apenas","leis e decretos"],0,"Ambiente interno: forças e fraquezas; externo: oportunidades e ameaças."],
+["Atendimento de qualidade ao cidadão pressupõe:",["linguagem técnica incompreensível","cortesia, clareza, agilidade e resolução da demanda","encaminhar sempre a outro setor","atender apenas conhecidos"],1,"Serviço público de qualidade coloca o cidadão no centro."],
+["O arquivo corrente guarda documentos:",["de valor histórico permanente","em uso frequente pela administração","já destruídos","apenas digitais"],1,"Corrente: uso atual; intermediário: aguarda destinação; permanente: valor histórico."]
+]},
 juridico:{nome:"Direito Civil, do Trabalho e Processo",qs:[
 ["A CLT é a consolidação das leis:",["penais","do trabalho","tributárias","ambientais"],1,"Consolidação das Leis do Trabalho, de 1943."],
 ["A jornada padrão de trabalho prevista na Constituição é de até:",["6 horas diárias e 36 semanais","8 horas diárias e 44 semanais","10 horas diárias e 60 semanais","12 horas diárias sempre"],1,"Art. 7º, XIII: 8 horas diárias e 44 semanais, salvo negociação coletiva."],
@@ -2541,7 +2728,20 @@ juridico:{nome:"Direito Civil, do Trabalho e Processo",qs:[
 ["A pessoa jurídica passa a existir legalmente com:",["a vontade dos sócios apenas","o registro de seus atos constitutivos","o primeiro lucro","a contratação de empregados"],1,"Art. 45 do Código Civil: existência legal com o registro."],
 ["Usucapião é a aquisição da propriedade por:",["compra e venda","posse prolongada, com os requisitos legais","herança","doação do Estado"],1,"Posse mansa, pacífica e pelo tempo exigido em lei gera a propriedade."],
 ["Na guarda dos filhos, a regra no Brasil é:",["guarda só da mãe","guarda compartilhada, quando possível","guarda do Estado","guarda de quem ganha mais"],1,"Guarda compartilhada é a regra, salvo impossibilidade ou risco à criança."],
-["O salário mínimo nacional é:",["definido por cada empresa","piso fixado em lei, nacionalmente unificado","apenas para servidores","igual ao teto do INSS"],1,"Art. 7º, IV, da Constituição: salário mínimo fixado em lei, nacionalmente unificado."]]},
+["O salário mínimo nacional é:",["definido por cada empresa","piso fixado em lei, nacionalmente unificado","apenas para servidores","igual ao teto do INSS"],1,"Art. 7º, IV, da Constituição: salário mínimo fixado em lei, nacionalmente unificado."],
+["O contrato de trabalho por prazo indeterminado é a regra porque:",["a CLT presume a continuidade do vínculo","é proibido contrato por prazo determinado","o empregado escolhe sempre","não há regras sobre prazo"],0,"Contrato por prazo determinado é exceção e exige hipótese legal."],
+["A jornada normal de trabalho, pela Constituição, é de até:",["6 horas diárias","8 horas diárias e 44 semanais","10 horas diárias","12 horas diárias sempre"],1,"Art. 7º, XIII: 8 horas diárias e 44 horas semanais, salvo compensação."],
+["O FGTS corresponde a depósito mensal do empregador de:",["5% do salário","8% da remuneração do empregado","10% do salário mínimo","20% da remuneração"],1,"O empregador deposita 8% da remuneração na conta vinculada do FGTS."],
+["A prescrição para cobrar créditos trabalhistas alcança, em regra:",["os últimos 2 anos do contrato","os últimos 5 anos, com ação proposta em até 2 anos após o fim do contrato","todo o contrato, sem limite","apenas o último mês"],1,"Prescrição quinquenal dos créditos e bienal para ajuizar após o término."],
+["São elementos essenciais do contrato, em geral:",["capacidade das partes, objeto lícito e consentimento","apenas a assinatura","registro em cartório sempre","presença de testemunhas sempre"],0,"Sem agente capaz, objeto lícito e consentimento válido, o contrato pode ser nulo ou anulável."],
+["A responsabilidade civil objetiva dispensa a prova de:",["dano","culpa do agente","nexo causal","conduta"],1,"Na responsabilidade objetiva, basta conduta, dano e nexo; culpa é dispensável."],
+["O inventário é o procedimento para:",["cobrar impostos","apurar e partilhar os bens deixados pelo falecido","registrar empresa","anular casamento"],1,"Inventário e partilha transmitem a herança aos herdeiros."],
+["A citação, no processo civil, é o ato que:",["encerra o processo","chama o réu a integrar a relação processual e se defender","publica a sentença","nomeia o juiz"],1,"Sem citação válida, em regra, o processo não se desenvolve contra o réu."],
+["O prazo para contestar, no procedimento comum do CPC, é de:",["5 dias","10 dias","15 dias úteis","30 dias corridos"],2,"Art. 335 do CPC: 15 dias úteis para contestação."],
+["Dano moral é a lesão a:",["apenas ao patrimônio","direitos da personalidade, como honra, imagem e dignidade","bens imóveis apenas","contratos comerciais apenas"],1,"Dano moral atinge a esfera extrapatrimonial da pessoa."],
+["A união estável é reconhecida como:",["crime","entidade familiar, com proteção do Estado","sociedade empresarial","contrato de trabalho"],1,"Art. 226, §3º, da Constituição reconhece a união estável como entidade familiar."],
+["O descanso semanal remunerado deve ser de, no mínimo:",["12 horas","24 horas consecutivas, preferencialmente aos domingos","48 horas sempre","não é obrigatório"],1,"Repouso semanal de 24 horas, preferencialmente dominical."]
+]},
 execucao:{nome:"Execução Penal e Direitos Humanos",qs:[
 ["A Lei de Execução Penal (LEP) é a Lei:",["nº 7.210/1984","nº 11.343/2006","nº 8.429/1992","nº 13.869/2019"],0,"LEP: Lei nº 7.210, de 11 de julho de 1984."],
 ["Os regimes de cumprimento da pena privativa de liberdade são:",["fechado, semiaberto e aberto","apenas fechado","domiciliar e fechado","provisório e definitivo"],0,"Art. 33 do Código Penal: fechado, semiaberto e aberto."],
@@ -2552,7 +2752,20 @@ execucao:{nome:"Execução Penal e Direitos Humanos",qs:[
 ["A Declaração Universal dos Direitos Humanos foi adotada pela ONU em:",["1918","1948","1988","2000"],1,"10 de dezembro de 1948, após a Segunda Guerra Mundial."],
 ["A tortura no Brasil é:",["permitida em interrogatório","crime previsto na Lei nº 9.455/1997 e vedada pela Constituição","apenas falta administrativa","permitida com autorização judicial"],1,"Art. 5º, III, da Constituição: ninguém será submetido a tortura."],
 ["O trabalho do preso, pela LEP, deve ser remunerado em valor não inferior a:",["um salário mínimo","três quartos do salário mínimo","metade do salário mínimo","não há remuneração"],1,"Art. 29 da LEP: remuneração não inferior a 3/4 do salário mínimo."],
-["O livramento condicional é:",["perdão total da pena","liberdade antecipada, cumpridos os requisitos legais e sob condições","fuga autorizada","troca da pena por multa"],1,"Art. 83 do Código Penal: liberdade sob condições, após cumprir parte da pena."]]}
+["O livramento condicional é:",["perdão total da pena","liberdade antecipada, cumpridos os requisitos legais e sob condições","fuga autorizada","troca da pena por multa"],1,"Art. 83 do Código Penal: liberdade sob condições, após cumprir parte da pena."],
+["A assistência ao preso e ao egresso é dever:",["apenas da família","do Estado, com apoio da sociedade","de ninguém","apenas de igrejas"],1,"Art. 10 da LEP: assistência ao preso e ao egresso é dever do Estado."],
+["O exame criminológico pode ser exigido para:",["progressão de regime, quando determinado fundamentadamente","visita de familiares","trabalho interno sempre","alimentação"],0,"Após a Lei nº 14.843/2024, o exame criminológico voltou a ser exigido para progressão, nos termos legais."],
+["A falta grave do condenado pode acarretar:",["perda de dias remidos, no limite legal, e regressão de regime","aumento automático da pena em dobro","perdão da pena","nada"],0,"Art. 127 da LEP e art. 118: falta grave pode gerar perda de até 1/3 dos dias remidos e regressão."],
+["O livramento condicional pode ser revogado se o liberado:",["mudar de emprego","praticar nova infração penal ou descumprir condições impostas","viajar a trabalho com autorização","estudar"],1,"Descumprimento das condições ou novo crime pode revogar o benefício."],
+["A saída temporária, após as alterações legais recentes, é benefício:",["automático para todos","restrito, em regra, a presos em regime semiaberto que cumprem requisitos legais","proibido em qualquer caso","apenas para regime fechado"],1,"Saída temporária exige regime semiaberto e requisitos como bom comportamento e cumprimento de parte da pena."],
+["O trabalho externo do preso em regime fechado depende de:",["autorização da direção do estabelecimento e requisitos legais","pedido da família apenas","sorteio","pagamento de fiança"],0,"Art. 36 da LEP: trabalho externo com cautelas e fiscalização."],
+["A dignidade da pessoa humana é:",["um favor do Estado","fundamento da República Federativa do Brasil","direito apenas de cidadãos livres","princípio apenas do Direito Penal"],1,"Art. 1º, III, da Constituição: dignidade da pessoa humana é fundamento da República."],
+["Pena de morte no Brasil:",["é permitida para homicídio","é vedada, salvo em caso de guerra declarada, nos termos da Constituição","é aplicada por tribunais estaduais","existe apenas para militares em tempo de paz"],1,"Art. 5º, XLVII, a: vedada pena de morte, salvo guerra declarada."],
+["A remição pela leitura pode ocorrer:",["sem qualquer controle","mediante leitura de obra e resenha avaliada, nos termos das normas do CNJ e da unidade","apenas para presos com curso superior","substituindo toda a pena"],1,"A remição pela leitura segue regras de validação e limites de dias por obra."],
+["O Conselho Nacional de Política Criminal e Penitenciária (CNPCP) tem função de:",["julgar presos","propor diretrizes da política criminal e penitenciária","administrar presídios municipais","defender acusados"],1,"Órgão de proposição e acompanhamento da política criminal e penitenciária."],
+["A visita ao preso é direito previsto na LEP, podendo ser:",["suspensa ou restringida por ato fundamentado do diretor, nas hipóteses legais","proibida sempre","feita sem qualquer regra","apenas por advogados"],0,"Art. 41, X, da LEP: direito de visita, com restrições fundamentadas possíveis."],
+["Direitos humanos são caracterizados, entre outros atributos, por serem:",["apenas para cidadãos de um país","universais, inalienáveis e interdependentes","renunciáveis a qualquer tempo por contrato","válidos só em tempo de paz"],1,"Direitos humanos valem para todas as pessoas, sem discriminação."]
+]}
 };
 
 /* ================= Simulados de prova objetiva =================
@@ -2598,29 +2811,88 @@ var SIM_PLANOS={
  "igp":{portugues:7,matematica:4,informatica:5,constitucional:3,penal:5,atualidades:3,administrativo:3},
  "fase":{portugues:7,matematica:4,constitucional:4,seguranca:6,atualidades:4,administrativo:3,informatica:2},
  "cachoeirinha-previsto":{portugues:8,matematica:4,informatica:4,administrativo:4,atualidades:3,saude:4,educacao:3},
- "camara-poa":{portugues:8,matematica:4,informatica:4,constitucional:4,administrativo:5,atualidades:3,administracao:2}
+ "camara-poa":{portugues:8,matematica:4,informatica:4,constitucional:4,administrativo:5,atualidades:3,administracao:2},
+ "ufrgs-substituto":{portugues:7,educacao:9,atualidades:5,constitucional:3,administrativo:3,informatica:3},
+ "sefaz-rs":{portugues:6,matematica:5,informatica:3,constitucional:4,administrativo:5,administracao:4,atualidades:3},
+ "trensurb-aprendiz":{portugues:9,matematica:6,informatica:5,atualidades:5,administracao:5}
 };
 function simShuffle(arr){
   var a=arr.slice();
   for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
   return a;
 }
-function simDistribuir(plano,total){
+function simDistribuir(plano,total,caps){
   var chaves=Object.keys(plano), soma=chaves.reduce(function(s,k){return s+plano[k];},0);
+  function cap(k){return caps&&caps[k]!=null?caps[k]:SIM_BANCO[k].qs.length;}
   var counts={}, resto=[];
   chaves.forEach(function(k){
-    var bruto=plano[k]/soma*total, base=Math.min(Math.floor(bruto),SIM_BANCO[k].qs.length);
+    var bruto=plano[k]/soma*total, base=Math.min(Math.floor(bruto),cap(k));
     counts[k]=base; resto.push([bruto-Math.floor(bruto),k]);
   });
   var faltam=total-chaves.reduce(function(s,k){return s+counts[k];},0);
-  resto.sort(function(a,b){return b[0]-a[0];});
+  /* completa com as disciplinas que ainda têm questões novas, na ordem
+     do peso no edital */
+  var ordem=chaves.slice().sort(function(a,b){return plano[b]-plano[a];});
   var i=0;
-  while(faltam>0&&resto.length){
-    var k=resto[i%resto.length][1];
-    if(counts[k]<SIM_BANCO[k].qs.length){counts[k]++;faltam--;}
-    i++; if(i>500)break;
+  while(faltam>0&&ordem.some(function(k){return counts[k]<cap(k);})){
+    var k=ordem[i%ordem.length];
+    if(counts[k]<cap(k)){counts[k]++;faltam--;}
+    i++; if(i>2000)break;
   }
   return counts;
+}
+/* Histórico de questões por pessoa: cada questão finalizada entra em
+   DB.simSeen (salvo no documento do próprio usuário no Firebase) e nunca
+   volta num simulado novo dela. O índice da questão no banco é a identidade
+   dela: questões novas só entram no FIM de cada disciplina. */
+function simVistasDe(userId){
+  var vistas={};
+  (DB.simSeen||[]).forEach(function(r){
+    if(r.userId!==userId)return;
+    if(!vistas[r.disc])vistas[r.disc]={};
+    vistas[r.disc][r.qid]=!!r.acertou; /* vale o registro mais recente */
+  });
+  return vistas;
+}
+function simNovasDe(plano,userId){
+  var vistas=simVistasDe(userId), novas={}, total=0, esgotadas=[];
+  Object.keys(plano).forEach(function(disc){
+    novas[disc]=[];
+    SIM_BANCO[disc].qs.forEach(function(q,idx){
+      if(!(vistas[disc]&&vistas[disc][idx]!=null))novas[disc].push(idx);
+    });
+    total+=novas[disc].length;
+    if(!novas[disc].length)esgotadas.push(SIM_BANCO[disc].nome);
+  });
+  return {novas:novas,total:total,esgotadas:esgotadas,vistas:vistas};
+}
+function simErradasDe(plano,userId){
+  var vistas=simVistasDe(userId), lista=[];
+  Object.keys(plano).forEach(function(disc){
+    Object.keys(vistas[disc]||{}).forEach(function(idx){
+      if(vistas[disc][idx]===false&&SIM_BANCO[disc].qs[Number(idx)])
+        lista.push({disc:disc,qid:Number(idx)});
+    });
+  });
+  return lista;
+}
+function simBancoTotal(){
+  return Object.keys(SIM_BANCO).reduce(function(s,k){return s+SIM_BANCO[k].qs.length;},0);
+}
+function simEsgotadoModal(idv,fromTab){
+  var plano=simPlanoDe(idv), erradas=simErradasDe(plano,session.id).length;
+  openModal('<div class="stack"><h2>Você já fez todas as questões novas</h2>'+
+    '<p class="muted">Você já respondeu todas as questões do banco nas matérias de <strong>'+
+    esc(simNomeDe(idv))+'</strong>. Novas questões entram nas atualizações do app — '+
+    'o simulado nunca repete questão em silêncio.</p>'+
+    (erradas?'<p class="muted">Você tem <strong>'+erradas+' questão(ões) que errou</strong> '+
+      'nessas matérias: dá para refazer só elas, para fixar o conteúdo.</p>':"")+
+    '<div class="stack" style="gap:8px">'+
+    (erradas?'<button class="btn primary block" data-action="sim-redo-wrong" data-id="'+esc(idv)+
+      '" data-from="'+esc(fromTab||ui.tab)+'">Refazer só as que eu errei ('+erradas+')</button>':"")+
+    '<button class="btn block" data-action="sim-reset-history" data-id="'+esc(idv)+
+      '" data-from="'+esc(fromTab||ui.tab)+'">Reiniciar meu histórico destas matérias</button>'+
+    '<button class="btn block" data-action="close-modal">Voltar</button></div></div>');
 }
 function simPlanoDe(idv){
   if(SIM_PLANOS[idv])return SIM_PLANOS[idv];
@@ -2634,23 +2906,53 @@ function simNomeDe(idv){
   var t=TAF_CONCURSOS.filter(function(x){return x.id===idv;})[0];
   return t?t.nome:"Simulado";
 }
-function simStart(idv,fromTab){
+function simStart(idv,fromTab,modo){
   var completo=(ui.simMode||"completo")==="completo";
   var total=completo?30:15, minutos=completo?60:30;
-  var plano=simPlanoDe(idv), counts=simDistribuir(plano,total), questoes=[];
-  Object.keys(plano).forEach(function(disc){
-    var sorteadas=simShuffle(SIM_BANCO[disc].qs).slice(0,counts[disc]||0);
-    sorteadas.forEach(function(q){
+  var plano=simPlanoDe(idv), questoes=[], aviso="";
+  if(modo==="erradas"){
+    var erradas=simShuffle(simErradasDe(plano,session.id)).slice(0,total);
+    if(!erradas.length){toast("Você não tem questões erradas nestas matérias. Parabéns!");return;}
+    erradas.forEach(function(e){
+      var q=SIM_BANCO[e.disc].qs[e.qid];
       var ordem=simShuffle(q[1].map(function(_,i){return i;}));
-      questoes.push({disc:disc,pergunta:q[0],
+      questoes.push({disc:e.disc,qid:e.qid,pergunta:q[0],
         alts:ordem.map(function(i){return q[1][i];}),
         correta:ordem.indexOf(q[2]),comentario:q[3],escolha:null});
     });
-  });
-  ui.sim={concursoId:idv,nome:simNomeDe(idv),fromTab:fromTab||ui.tab,
-    questoes:questoes,idx:0,startedAt:Date.now(),deadline:Date.now()+minutos*60000,
+    aviso="Revisão das questões que você errou: ao acertar, ela sai da lista de erradas.";
+  }else{
+    var disp=simNovasDe(plano,session.id);
+    if(!disp.total){simEsgotadoModal(idv,fromTab);return;}
+    var caps={};
+    Object.keys(plano).forEach(function(disc){caps[disc]=disp.novas[disc].length;});
+    var alvo=Math.min(total,disp.total);
+    var counts=simDistribuir(plano,alvo,caps);
+    Object.keys(plano).forEach(function(disc){
+      var sorteadas=simShuffle(disp.novas[disc]).slice(0,counts[disc]||0);
+      sorteadas.forEach(function(idx){
+        var q=SIM_BANCO[disc].qs[idx];
+        var ordem=simShuffle(q[1].map(function(_,i){return i;}));
+        questoes.push({disc:disc,qid:idx,pergunta:q[0],
+          alts:ordem.map(function(i){return q[1][i];}),
+          correta:ordem.indexOf(q[2]),comentario:q[3],escolha:null});
+      });
+    });
+    if(disp.esgotadas.length){
+      aviso="Você já fez todas as questões de "+disp.esgotadas.join(", ")+
+        " — novas questões entram nas atualizações. Este simulado só traz questões que você ainda não fez"+
+        (questoes.length<total?" ("+questoes.length+" restantes nestas matérias).":".");
+    }else{
+      aviso="Questões novas para você: nenhuma repetida dos seus simulados anteriores.";
+    }
+  }
+  questoes=simShuffle(questoes);
+  ui.sim={concursoId:idv,nome:simNomeDe(idv),fromTab:fromTab||ui.tab,modo:modo||"novas",
+    aviso:aviso,questoes:questoes,idx:0,startedAt:Date.now(),
+    deadline:Date.now()+minutos*60000,
     minutos:minutos,finished:false,saved:false,resultado:null};
   ui.tafSim=null;
+  closeModal();
   simStartClock();
   ui.scrollTop=true;
   renderApp();
@@ -2686,6 +2988,12 @@ function simFinish(auto){
   if(!sim.saved){
     sim.saved=true;
     if(!Array.isArray(DB.simResults))DB.simResults=[];
+    if(!Array.isArray(DB.simSeen))DB.simSeen=[];
+    sim.questoes.forEach(function(q){
+      DB.simSeen.push({id:id(),userId:session.id,disc:q.disc,qid:q.qid,
+        acertou:q.escolha===q.correta,concursoId:sim.concursoId,
+        date:todayISO(),created:new Date().toISOString()});
+    });
     DB.simResults.push({id:id(),userId:session.id,userName:session.name,
       concursoId:sim.concursoId,concursoNome:sim.nome,acertos:acertos,
       total:sim.questoes.length,tempoSeg:tempoSeg,date:todayISO(),
@@ -2711,9 +3019,20 @@ function simHistoricoHTML(limite){
       '<div class="muted small-text">'+(session.role==="professor"?esc(r.userName||"")+" · ":"")+fmtDate(r.date)+
       ' · '+r.acertos+' de '+r.total+' acertos · '+min+'min'+(seg<10?"0":"")+seg+'s</div></div>'+
       '<span class="pill '+(pct>=70?"green":pct>=50?"gold":"red")+'">'+pct+'%</span>'+
-      '<button class="btn small" data-action="sim-start" data-id="'+esc(r.concursoId)+'">Refazer</button>'+
+      '<button class="btn small" data-action="sim-start" data-id="'+esc(r.concursoId)+'">Novo simulado (questões novas)</button>'+
       '<button class="btn small danger" data-action="sim-delete" data-id="'+r.id+'">Excluir</button></div>';
   }).join("")+'</div>';
+}
+function simRestantesTexto(sim){
+  var plano=simPlanoDe(sim.concursoId);
+  var disp=simNovasDe(plano,session.id);
+  var erradas=simErradasDe(plano,session.id).length;
+  if(!disp.total)return "Você já fez todas as questões do banco nas matérias deste concurso. "+
+    "Novas questões entram nas atualizações; enquanto isso, refaça só as que errou"+
+    (erradas?" ("+erradas+")":"")+" ou reinicie o histórico ao pedir um novo simulado.";
+  return "Restam "+disp.total+" questões novas para você nas matérias deste concurso"+
+    (disp.esgotadas.length?" (você já esgotou: "+disp.esgotadas.join(", ")+")":"")+
+    ". O próximo simulado não repete nenhuma que você já fez.";
 }
 function viewSimulado(){
   var sim=ui.sim;
@@ -2750,8 +3069,12 @@ function viewSimulado(){
       '<p class="muted small-text">'+(pct>=70?"Ritmo de aprovação: mantenha os simulados e foque nas disciplinas mais fracas abaixo."
         :pct>=50?"Bom caminho: revise o gabarito comentado e refaça o simulado em alguns dias."
         :"Começo de preparação: estude o gabarito comentado disciplina por disciplina e refaça.")+'</p>'+
+      '<p class="muted small-text">'+simRestantesTexto(sim)+'</p>'+
       '<div class="row" style="justify-content:center">'+
-      '<button class="btn primary" data-action="sim-again">Novo simulado deste concurso</button>'+
+      '<button class="btn primary" data-action="sim-again">Novo simulado (questões novas)</button>'+
+      (simErradasDe(simPlanoDe(sim.concursoId),session.id).length
+        ?'<button class="btn gold" data-action="sim-redo-wrong" data-id="'+esc(sim.concursoId)+
+          '" data-from="'+esc(sim.fromTab||"concursos")+'">Refazer só as que eu errei</button>':"")+
       '<button class="btn" data-action="sim-exit">Voltar</button></div></section>'+
     '<section class="card stack" style="margin-bottom:14px"><h3>Desempenho por disciplina</h3>'+
       '<div class="list-rows">'+discHTML+'</div></section>'+
@@ -2765,7 +3088,7 @@ function viewSimulado(){
       '" data-action="sim-goto" data-idx="'+i+'" aria-label="Questão '+(i+1)+'">'+(i+1)+'</button>';
   }).join("");
   return head("Simulado — "+sim.nome,
-    sim.questoes.length+" questões nas disciplinas do edital · "+sim.minutos+" minutos · questões de treino no conteúdo cobrado, sorteadas a cada tentativa.")+
+    sim.questoes.length+" questões nas disciplinas do edital · "+sim.minutos+" minutos · "+(sim.aviso||"Questões de treino no conteúdo cobrado."))+
   '<section class="card stack" style="margin-bottom:14px">'+
     '<div class="row"><span class="pill gold">Questão '+(sim.idx+1)+' de '+sim.questoes.length+'</span>'+
     '<span class="pill">'+esc(SIM_BANCO[q.disc].nome)+'</span>'+
@@ -2925,7 +3248,8 @@ function concursosBannerHTML(){
   var velho=dias!=null&&dias<-21;
   return '<section class="card stack" style="margin-bottom:14px;gap:10px">'+
     '<div class="row"><span class="pill '+(velho?"red":"green")+'">Lista '+ha+' · '+fmtDate(CONCURSOS_ATUALIZADO_EM)+'</span>'+
-    '<span class="pill gold">'+concursosTodos().length+' concursos · todos com simulado</span></div>'+
+    '<span class="pill gold">'+concursosTodos().length+' concursos · todos com simulado</span>'+
+    '<span class="pill">'+simBancoTotal()+' questões no banco · simulado sempre com questões novas para você</span></div>'+
     '<p class="muted small-text">O app se mantém atualizado sozinho nos prazos: status, contagem de dias e datas de prova mudam automaticamente conforme o calendário. '+
     'Edital novo ou retificação aparece nas fontes de cada card — confira antes de se inscrever'+
     (session.role==="professor"?', e adicione concursos novos no formulário no fim desta aba: eles entram para todos os alunos na hora, já com simulado.':'.')+'</p>'+
@@ -2946,18 +3270,86 @@ function simModeChipsHTML(){
     '<button class="chip'+(modo==="rapido"?" active":"")+'" data-action="sim-mode" data-mode="rapido">Rápido · 15 questões · 30 min</button>'+
     '</div></div>';
 }
-function viewConcursos(){
-  var filtro=ui.concFilter||"todos";
-  var filtros=[["todos","Todos"],["aberto","Inscrições abertas"],["andamento","Em andamento"],["previsto","Previstos"],["taf","Com TAF"]];
-  var todos=concursosTodos();
-  var lista=todos.filter(function(c){
-    var ef=concursoStatusEfetivo(c);
-    if(filtro==="todos")return true;
-    if(filtro==="taf")return !!c.tafId;
-    if(filtro==="aberto")return ef==="aberto"||ef==="em-breve";
-    if(filtro==="andamento")return ef==="andamento"||ef==="encerrado";
-    return ef===filtro;
+/* Busca de concursos: acha por nome, órgão, sigla e apelido, sem acento.
+   Ex.: "TRT", "TRT/RS", "TRT RS" e "Tribunal do Trabalho" acham o TRT4. */
+var CONC_ALIASES={
+ "sapucaia":"gcm guarda municipal policia municipal sapucaia",
+ "residencia-poa":"residencia prefeitura porto alegre poa smap fundatec recem formados",
+ "professores-poa":"professor professores prefeitura porto alegre poa educacao smed temporario",
+ "iprec":"iprec cachoeirinha previdencia agente previdenciario prefeitura",
+ "fms-sao-leopoldo":"fms sao leopoldo saude fundacao municipal de saude",
+ "ufrgs-professor":"ufrgs universidade federal professor efetivo docente magisterio",
+ "liberato":"liberato novo hamburgo escola tecnica fundacao liberato salzano",
+ "policia-penal":"policia penal pp rs susepe policial penal agente penitenciario sistema prisional",
+ "alvorada":"gcm guarda civil municipal alvorada policia municipal",
+ "pc-escrivao":"pc pcrs policia civil escrivao inspetor acadepol",
+ "pc-delegado":"pc pcrs policia civil delegado acadepol",
+ "gravatai":"gcm guarda municipal gravatai policia municipal",
+ "bm-temporarios":"bm brigada militar temporario temporarios pmet saude tecnico sargento",
+ "guarda-poa":"gcm guarda municipal porto alegre poa policia municipal prefeitura cp 794",
+ "prf":"prf policia rodoviaria federal rodoviaria",
+ "bm-soldado":"bm brigada militar soldado pm pmrs policia militar",
+ "cbmrs-soldado":"cbm cbmrs bombeiro bombeiros soldado corpo de bombeiros militar",
+ "trt4":"trt trtrs trt rs trt4 tribunal regional do trabalho tribunal do trabalho justica do trabalho tecnico analista judiciario agente de policia judicial",
+ "ghc":"ghc grupo hospitalar conceicao hospital saude enfermagem",
+ "canoas-educacao":"canoas prefeitura educacao professor tecnico de educacao",
+ "tjrs-juiz":"tj tjrs tribunal de justica juiz magistratura juiz substituto",
+ "igp":"igp instituto geral de pericias perito papiloscopista policia cientifica medico legista",
+ "fase":"fase agente socioeducador socioeducacao fundacao de atendimento socioeducativo",
+ "cachoeirinha-previsto":"cachoeirinha prefeitura 500 vagas",
+ "camara-poa":"camara municipal porto alegre poa legislativo ajudante legislativo oficial de transportes",
+ "ufrgs-substituto":"ufrgs universidade federal professor substituto docente magisterio",
+ "sefaz-rs":"sefaz secretaria da fazenda auditor fiscal analista tributario receita estadual fazenda",
+ "trensurb-aprendiz":"trensurb trem metro aprendiz jovem aprendiz estacao educar senai"
+};
+function concFold(sv){
+  return String(sv||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-z0-9]+/g," ").trim();
+}
+function concScore(c,q){
+  var nome=concFold(c.nome), alias=concFold(CONC_ALIASES[c.id]||"");
+  var hay=concFold([c.nome,c.orgao,c.resumo,c.id.replace(/-/g," "),
+    (c.detalhes||[]).map(function(dt){return dt[0]+" "+dt[1];}).join(" "),
+    CONC_ALIASES[c.id]||""].join(" "));
+  var tokens=q.split(" ").filter(Boolean);
+  var palavras=hay.split(" ");
+  for(var i=0;i<tokens.length;i++){
+    var t=tokens[i];
+    var achou=palavras.some(function(w){return w===t||w.indexOf(t)===0;});
+    if(!achou)return -1;
+  }
+  var score=0;
+  if(nome.indexOf(q)>=0)score+=50;
+  if(alias.indexOf(q)>=0)score+=40;
+  tokens.forEach(function(t){
+    if(nome.split(" ").indexOf(t)>=0)score+=15;
+    else if(nome.indexOf(t)>=0)score+=8;
+    if(alias.split(" ").indexOf(t)>=0)score+=10;
   });
+  var ef=concursoStatusEfetivo(c);
+  if(ef==="aberto")score+=3; else if(ef==="andamento")score+=2; else if(ef==="em-breve")score+=1;
+  return score;
+}
+function concursosCardsHTML(){
+  var filtro=ui.concFilter||"todos";
+  var q=concFold(ui.concSearch||"");
+  var todos=concursosTodos();
+  var lista;
+  if(q){
+    lista=todos.map(function(c){return {c:c,score:concScore(c,q)};})
+      .filter(function(x){return x.score>=0;})
+      .sort(function(a,b){return b.score-a.score;})
+      .map(function(x){return x.c;});
+  }else{
+    lista=todos.filter(function(c){
+      var ef=concursoStatusEfetivo(c);
+      if(filtro==="todos")return true;
+      if(filtro==="taf")return !!c.tafId;
+      if(filtro==="aberto")return ef==="aberto"||ef==="em-breve";
+      if(filtro==="andamento")return ef==="andamento"||ef==="encerrado";
+      return ef===filtro;
+    });
+  }
   var cards=lista.map(function(c){
     var ef=concursoStatusEfetivo(c), prazo="";
     if(ef==="em-breve"&&c.inicioInscricao){
@@ -2992,6 +3384,41 @@ function viewConcursos(){
       (c.extra&&session.role==="professor"?'<button class="btn small danger" data-action="conc-extra-delete" data-id="'+c.extraId+'">Excluir</button>':"")+
     '</div></article>';
   }).join("");
+  var topo="";
+  if(q){
+    topo='<div class="row" style="margin-bottom:12px"><p class="grow"><strong>'+
+      lista.length+(lista.length===1?" concurso encontrado":" concursos encontrados")+
+      '</strong> para “'+esc(ui.concSearch.trim())+'” <span class="muted small-text">(busca em todos, sem o filtro de status)</span></p>'+
+      '<button class="btn small" data-action="conc-clear">Limpar busca</button></div>';
+  }
+  if(!cards){
+    return topo+'<div class="empty"><strong>'+
+      (q?'Nenhum concurso encontrado para “'+esc(ui.concSearch.trim())+'”':"Nenhum concurso neste filtro")+
+      '</strong>Tente pela sigla ou pelo órgão: TRT/RS, BM, PC, CBM, penal, prefeitura, guarda, tribunal. '+
+      'Ou toque em um dos concursos disponíveis:</div>'+
+      '<div class="chips" style="margin-top:12px">'+todos.map(function(c){
+        return '<button class="chip" data-action="conc-quick" data-q="'+esc(c.nome)+'">'+esc(c.nome)+'</button>';
+      }).join("")+'</div>';
+  }
+  return topo+'<div class="stack">'+cards+'</div>';
+}
+function concursosSearchHTML(){
+  var rapidos=[["TRT/RS","TRT/RS"],["Brigada Militar (BM)","BM"],["Polícia Civil (PC)","Polícia Civil"],
+    ["Bombeiros (CBM)","bombeiro"],["Polícia Penal","penal"],["Prefeitura","prefeitura"],
+    ["Guarda Municipal","guarda"],["Tribunal","tribunal"]];
+  return '<section class="card stack" style="margin-bottom:14px;gap:10px">'+
+    '<div><h3>Procurar concurso</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Digite o nome, a sigla ou o órgão — sem precisar de acento. '+
+    'Ex.: TRT, TRT/RS, Tribunal do Trabalho, BM, PC, bombeiro, penal, prefeitura.</p></div>'+
+    '<input id="conc-search" type="search" placeholder="Procurar concurso: TRT/RS, Brigada, PC, bombeiro..." '+
+    'value="'+esc(ui.concSearch||"")+'" aria-label="Procurar concurso" autocomplete="off">'+
+    '<div class="chips">'+rapidos.map(function(r){
+      return '<button class="chip" data-action="conc-quick" data-q="'+esc(r[1])+'">'+esc(r[0])+'</button>';
+    }).join("")+'</div></section>';
+}
+function viewConcursos(){
+  var filtro=ui.concFilter||"todos";
+  var filtros=[["todos","Todos"],["aberto","Inscrições abertas"],["andamento","Em andamento"],["previsto","Previstos"],["taf","Com TAF"]];
   var formProf="";
   if(session.role==="professor"){
     formProf='<section class="card stack" style="margin-top:14px"><div><h3>Adicionar concurso novo</h3>'+
@@ -3015,12 +3442,12 @@ function viewConcursos(){
     '<button class="btn primary block" type="submit">Adicionar à lista de todos</button></form></section>';
   }
   return head("Concursos — Porto Alegre e região",
-    "Todos os concursos da capital e da região metropolitana: inscrições abertas, em andamento e previstos — cada um com simulado nas disciplinas do edital. Prazos e status se atualizam sozinhos; confirme sempre no edital oficial antes de se inscrever.")+
-  concursosBannerHTML()+simModeChipsHTML()+
+    "Procure pelo nome ou pela sigla (TRT/RS, BM, PC, CBM...) ou navegue pela lista: inscrições abertas, em andamento e previstos — cada um com simulado nas disciplinas do edital. Prazos e status se atualizam sozinhos; confirme sempre no edital oficial antes de se inscrever.")+
+  concursosBannerHTML()+concursosSearchHTML()+simModeChipsHTML()+
   '<div class="chips" style="margin-bottom:14px">'+filtros.map(function(f){
     return '<button class="chip'+(filtro===f[0]?" active":"")+'" data-action="conc-filter" data-filter="'+f[0]+'">'+f[1]+'</button>';
   }).join("")+'</div>'+
-  '<div class="stack">'+(cards||'<div class="empty"><strong>Nenhum concurso neste filtro</strong></div>')+'</div>'+
+  '<div id="conc-results">'+concursosCardsHTML()+'</div>'+
   '<section class="card stack" style="margin-top:14px"><h3>Histórico de simulados'+
     (session.role==="professor"?" dos alunos":"")+'</h3>'+simHistoricoHTML(10)+'</section>'+
   formProf;
@@ -7129,6 +7556,15 @@ document.addEventListener("click",function(ev){
   if(a==="taf-sexo"){ui.tafSexo=el.getAttribute("data-sexo")==="F"?"F":"M";renderApp();return;}
   if(a==="taf-goto"){ui.tafConcurso=el.getAttribute("data-id");ui.tafMarks={};ui.tab="taf";ui.maisView=null;ui.scrollTop=true;renderApp();return;}
   if(a==="conc-filter"){ui.concFilter=el.getAttribute("data-filter")||"todos";renderApp();return;}
+  if(a==="conc-quick"||a==="conc-clear"){
+    ui.concSearch=a==="conc-clear"?"":(el.getAttribute("data-q")||"");
+    var concInp=$("#conc-search"); if(concInp)concInp.value=ui.concSearch;
+    var concBox=$("#conc-results");
+    if(concBox){concBox.innerHTML=concursosCardsHTML();
+      if(a==="conc-quick"&&concBox.scrollIntoView)concBox.scrollIntoView({behavior:"smooth",block:"start"});}
+    else renderApp();
+    return;
+  }
   if(a==="sim-mode"){ui.simMode=el.getAttribute("data-mode")==="rapido"?"rapido":"completo";renderApp();return;}
   if(a==="sim-start"){simStart(el.getAttribute("data-id"),ui.tab);return;}
   if(a==="sim-answer"){if(ui.sim&&!ui.sim.finished){ui.sim.questoes[ui.sim.idx].escolha=Number(el.getAttribute("data-alt"));renderApp();}return;}
@@ -7143,12 +7579,29 @@ document.addEventListener("click",function(ev){
     return;
   }
   if(a==="sim-exit"){
-    askConfirm("Sair do simulado","O andamento desta tentativa não fica salvo. O histórico guarda só simulados finalizados.","Sair",function(){
+    askConfirm("Sair do simulado","O andamento desta tentativa não fica salvo e estas questões não entram no seu histórico. Ao finalizar um simulado, as questões dele nunca se repetem nos próximos.","Sair",function(){
       var voltar=ui.sim?ui.sim.fromTab:ui.tab;
       ui.sim=null;simStopClock();ui.tab=voltar||"concursos";ui.scrollTop=true;renderApp();});
     return;
   }
   if(a==="sim-again"){if(ui.sim)simStart(ui.sim.concursoId,ui.sim.fromTab);return;}
+  if(a==="sim-redo-wrong"){simStart(el.getAttribute("data-id"),el.getAttribute("data-from")||ui.tab,"erradas");return;}
+  if(a==="sim-reset-history"){
+    var resetId=el.getAttribute("data-id"), resetFrom=el.getAttribute("data-from")||ui.tab;
+    askConfirm("Reiniciar histórico destas matérias?",
+      "As questões das matérias deste concurso voltam a poder aparecer nos seus simulados. "+
+      "Seu histórico de resultados e notas não é apagado.",
+      "Reiniciar histórico",function(){
+        var planoReset=simPlanoDe(resetId);
+        DB.simSeen=(DB.simSeen||[]).filter(function(r){
+          return !(r.userId===session.id&&planoReset[r.disc]);
+        });
+        closeModal();
+        toast("Histórico reiniciado. Bom simulado!");
+        simStart(resetId,resetFrom);
+      });
+    return;
+  }
   if(a==="sim-delete"){
     askConfirm("Excluir resultado","Este simulado sai do histórico.","Excluir",function(){
       DB.simResults=(DB.simResults||[]).filter(function(x){return x.id!==idv;});
@@ -7818,6 +8271,7 @@ document.addEventListener("click",function(ev){
         .forEach(function(k){DB[k]=(DB[k]||[]).filter(function(x){return x.studentId!==sid;});});
       DB.notifications=(DB.notifications||[]).filter(function(x){return x.userId!==sid;});
       DB.simResults=(DB.simResults||[]).filter(function(x){return x.userId!==sid;});
+      DB.simSeen=(DB.simSeen||[]).filter(function(x){return x.userId!==sid;});
       DB.resets=(DB.resets||[]).filter(function(x){return x.userId!==sid&&String(x.email||"").toLowerCase()!==semail;});
       DB.feedPosts=(DB.feedPosts||[]).filter(function(p){return p.authorId!==sid;});
       DB.feedPosts.forEach(function(p){
@@ -7925,6 +8379,10 @@ document.addEventListener("input",function(ev){
   if(ev.target.id==="students-search"){
     ui.studentSearch=ev.target.value;
     var sl=$("#students-list"); if(sl)sl.innerHTML=studentsListHTML(ui.studentSearch);
+  }
+  if(ev.target.id==="conc-search"){
+    ui.concSearch=ev.target.value;
+    var concRes=$("#conc-results"); if(concRes)concRes.innerHTML=concursosCardsHTML();
   }
   if(ev.target.id==="treino-student-search"){
     ui.treinoSearch=ev.target.value;
@@ -10600,7 +11058,7 @@ var SEC_RECORD_OWNER={
   bookings:"studentId",charges:"studentId",assessments:"studentId",
   feedbacks:"studentId",loads:"studentId",meals:"studentId",
   bodyScans:"studentId",workoutLogs:"studentId",onlineSessions:"studentId",
-  tafResults:"studentId",simResults:"userId"
+  tafResults:"studentId",simResults:"userId",simSeen:"userId"
 };
 var SEC_RECORD_KEYS=Object.keys(SEC_RECORD_OWNER);
 function secClone(v){return v==null?v:JSON.parse(JSON.stringify(v));}
@@ -10614,7 +11072,7 @@ function secEmptyDB(){
   return {users:[],presence:[],workouts:[],sessions:[],bookings:[],plans:[],
     charges:[],assessments:[],notifications:[],feedbacks:[],resets:[],
     loads:[],meals:[],bodyScans:[],workoutLogs:[],onlineSessions:[],
-    feedPosts:[],tafResults:[],simResults:[],concursosExtra:[],
+    feedPosts:[],tafResults:[],simResults:[],simSeen:[],concursosExtra:[],
     customExercises:[],customWorkoutModels:[],
     automations:{settings:{},sent:{},studentNotices:{}},
     fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],
