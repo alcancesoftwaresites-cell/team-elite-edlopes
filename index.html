@@ -3315,7 +3315,7 @@ function viewHome(){
       stat(students().length,"Alunos cadastrados")+stat(today,"Presenças hoje")+
       stat(money(receivable),"A receber")+stat(money(overdue),"Vencido")+
     '</div>'+
-    (fiscalPendencias().total?'<section class="card" style="margin-top:14px"><div class="row"><span class="pill gold">Fiscal</span><div class="grow"><strong>'+(fiscalPendencias().semNota?fiscalPendencias().semNota+(fiscalPendencias().semNota===1?' recebimento sem nota fiscal':' recebimentos sem nota fiscal'):'Checklist fiscal do mês em aberto')+'</strong><div class="muted small-text">Notas do CNPJ técnico, carnê-leão, INSS e CBS/IBS — só você vê.</div></div><button class="btn gold small" data-action="fiscal-open" data-tab="notas">Abrir fiscal</button></div></section>':"")+
+    fiscalHomeCardHTML()+
     (autoFila.length?'<section class="card" style="margin-top:14px"><div class="row"><span class="pill gold">Automações</span><div class="grow"><strong>'+autoFila.length+(autoFila.length===1?' mensagem para enviar hoje':' mensagens para enviar hoje')+'</strong><div class="muted small-text">Cobrança, falta, treino e aniversário com a mensagem pronta para o WhatsApp.</div></div><button class="btn gold small" data-action="mais-automacoes">Abrir automações</button></div></section>':"")+
     '<div class="cards cols2" style="margin-top:14px">'+
       '<section class="card"><h3 style="margin-bottom:10px">Próximas aulas</h3>'+
@@ -8689,6 +8689,7 @@ var FISCAL_DECL_ITEMS=[
   ["carne","DARFs do carnê-leão pagos mês a mês"],
   ["inss","Guias GPS do INSS pagas"],
   ["despesas","Comprovantes das despesas do livro-caixa"],
+  ["informes","Informes de rendimentos (bancos e fontes pagadoras)"],
   ["banco","Extratos bancários do ano"],
   ["outros","Outros rendimentos, bens e dívidas (se houver)"]
 ];
@@ -8698,7 +8699,9 @@ function fiscalDefaultConfig(){
     codigoServico:"",nbs:"",
     cbsAliq:7.28,ibsAliq:0.07,issAliq:0,issFixoMensal:0,
     inssPlano:"simplificado",inssAliq:11,inssBase:1621,dependentes:0,
-    vencInssDia:15,vencCbsIbsDia:20,vencIssDia:10};
+    vencInssDia:15,vencCbsIbsDia:20,vencIssDia:10,
+    inicioFiscal:"2027-01-01",irpfAnoBase:2026,
+    irpfInicio:"2027-03-01",irpfFim:"2027-05-31",avisoDiasAntes:60};
 }
 function fiscalData(){
   if(!DB.fiscal||typeof DB.fiscal!=="object")DB.fiscal={};
@@ -8749,8 +8752,75 @@ function fiscalReceipts(){
 function fiscalNotaByKey(key){
   return fiscalData().notas.filter(function(n){return n.sourceKey===key&&n.status!=="cancelada";})[0]||null;
 }
+function fiscalInicioISO(){
+  var v=String(fcfg().inicioFiscal||"2027-01-01");
+  return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:"2027-01-01";
+}
 function fiscalSemNota(){
-  return fiscalReceipts().filter(function(r){return !fiscalNotaByKey(r.key);});
+  var inicio=fiscalInicioISO();
+  return fiscalReceipts().filter(function(r){
+    return String(r.date)>=inicio&&!fiscalNotaByKey(r.key);
+  });
+}
+/* Janela da declaração anual do IRPF: datas editáveis no Cadastro
+   (janela típica de março a maio). Quando a janela configurada passa,
+   avança sozinha para o ano seguinte — o prazo oficial é o da Receita,
+   confirmar quando o edital/instrução do ano sair. */
+function fiscalIrpfWindow(){
+  var cfg=fcfg();
+  var ini=String(cfg.irpfInicio||"2027-03-01"), fim=String(cfg.irpfFim||"2027-05-31");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ini))ini="2027-03-01";
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fim))fim="2027-05-31";
+  var anoBase=Number(cfg.irpfAnoBase)||(Number(ini.slice(0,4))-1);
+  var hoje=todayISO(), guard=0;
+  while(fim<hoje&&guard<10){
+    ini=(Number(ini.slice(0,4))+1)+ini.slice(4);
+    fim=(Number(fim.slice(0,4))+1)+fim.slice(4);
+    anoBase++;guard++;
+  }
+  return {inicio:ini,fim:fim,anoBase:anoBase,anoEntrega:Number(ini.slice(0,4))};
+}
+function fiscalIrpfAviso(){
+  var w=fiscalIrpfWindow(), hoje=todayISO();
+  var dIni=fiscalDiasAte(w.inicio), dFim=fiscalDiasAte(w.fim);
+  if(hoje>=w.inicio&&hoje<=w.fim)
+    return {nivel:"urgente",texto:"Declaração do IR (ano-calendário "+w.anoBase+") — janela aberta: entregue até "+
+      fmtDate(w.fim)+" (faltam "+dFim+(dFim===1?" dia":" dias")+"). Prazo editável no Cadastro — confirme o oficial na Receita."};
+  if(dIni<=Math.max(30,Number(fcfg().avisoDiasAntes)||60))
+    return {nivel:"atencao",texto:"Declaração do IR (ano-calendário "+w.anoBase+"): prepare os documentos — a janela típica abre em "+
+      fmtDate(w.inicio)+" (faltam "+dIni+(dIni===1?" dia":" dias")+"), entrega até "+fmtDate(w.fim)+
+      ". Datas editáveis no Cadastro; confirme o prazo oficial quando a Receita publicar."};
+  return {nivel:"info",texto:"Declaração do IR (ano-calendário "+w.anoBase+"): janela típica de "+
+    fmtDate(w.inicio)+" a "+fmtDate(w.fim)+" (faltam "+dIni+" dias para abrir). Vá guardando notas, DARFs, GPS e despesas."};
+}
+/* Avisos do Fiscal (só professor): início em janeiro, pagamento sem
+   nota, próximo vencimento com contagem e declaração do IR. */
+function fiscalAvisos(){
+  if(!fiscalIsProf())return [];
+  var avisos=[], hoje=todayISO(), inicio=fiscalInicioISO();
+  var semNota=fiscalSemNota().length;
+  if(hoje<inicio){
+    var d=fiscalDiasAte(inicio);
+    avisos.push({nivel:"info",tab:"cadastro",
+      texto:"Fiscal pronto para começar em "+fmtDate(inicio)+" (faltam "+d+(d===1?" dia":" dias")+
+      "). Deixe o Cadastro preenchido (CPF e CNPJ técnico) que, a partir de janeiro, cada pagamento vira nota preparada aqui."});
+  }else if(semNota>0){
+    avisos.push({nivel:"urgente",tab:"notas",
+      texto:semNota+(semNota===1?" pagamento sem nota fiscal":" pagamentos sem nota fiscal")+
+      " desde "+fmtDate(inicio)+". Toque para preparar e emitir."});
+  }
+  var prox=fiscalProximosVencimentos()[0];
+  if(prox&&fiscalDiasAte(prox.data)<=(Number(fcfg().avisoDiasAntes)||60)){
+    var dv=fiscalDiasAte(prox.data);
+    var quando=dv<0?"venceu há "+Math.abs(dv)+(Math.abs(dv)===1?" dia":" dias")
+      :(dv===0?"vence hoje":"faltam "+dv+(dv===1?" dia":" dias"));
+    avisos.push({nivel:dv<=7?"urgente":"info",tab:"impostos",
+      texto:prox.label+" de "+fiscalMonthLabel(prox.competencia).toLowerCase()+": "+quando+
+      " ("+fmtDate(prox.data)+")."});
+  }
+  var irpf=fiscalIrpfAviso();
+  avisos.push({nivel:irpf.nivel,tab:"declaracao",texto:irpf.texto});
+  return avisos;
 }
 function fiscalCheckState(mk){
   var f=fiscalData();
@@ -8837,24 +8907,53 @@ function fiscalVencimentos(mk){
   var cfg=fcfg(), p=mk.split("-");
   var next=fiscalShiftMonth(mk,1).split("-");
   var list=[
-    {tipo:"inss",label:"INSS contribuinte individual (GPS)",data:fiscalDueISO(mk,cfg.vencInssDia),
-     detalhe:"dia "+(Number(cfg.vencInssDia)||15)+" do mês seguinte"},
-    {tipo:"carne-leao",label:"Carnê-leão (DARF 0190)",data:fiscalLastBusinessDayISO(Number(next[0]),Number(next[1])-1),
-     detalhe:"último dia útil do mês seguinte (sem contar feriados)"},
-    {tipo:"cbs-ibs",label:"CBS/IBS do mês",data:fiscalDueISO(mk,cfg.vencCbsIbsDia),
-     detalhe:"dia "+(Number(cfg.vencCbsIbsDia)||20)+" do mês seguinte — confirmar no cadastro"}
+    {tipo:"inss",competencia:mk,label:"INSS contribuinte individual (GPS)",data:fiscalDueISO(mk,cfg.vencInssDia),
+     detalhe:"competência "+fiscalMonthLabel(mk).toLowerCase()+" · dia "+(Number(cfg.vencInssDia)||15)+" do mês seguinte"},
+    {tipo:"carne-leao",competencia:mk,label:"Carnê-leão (DARF 0190)",data:fiscalLastBusinessDayISO(Number(next[0]),Number(next[1])-1),
+     detalhe:"competência "+fiscalMonthLabel(mk).toLowerCase()+" · último dia útil do mês seguinte (sem contar feriados)"},
+    {tipo:"cbs-ibs",competencia:mk,label:"CBS/IBS do mês",data:fiscalDueISO(mk,cfg.vencCbsIbsDia),
+     detalhe:"competência "+fiscalMonthLabel(mk).toLowerCase()+" · dia "+(Number(cfg.vencCbsIbsDia)||20)+" do mês seguinte — confirmar no cadastro"}
   ];
   if((Number(cfg.issFixoMensal)||0)>0||(Number(cfg.issAliq)||0)>0)
-    list.push({tipo:"iss",label:"ISS (prefeitura)",data:fiscalDueISO(mk,cfg.vencIssDia),
-      detalhe:"dia "+(Number(cfg.vencIssDia)||10)+" do mês seguinte — confirmar na prefeitura"});
+    list.push({tipo:"iss",competencia:mk,label:"ISS (prefeitura)",data:fiscalDueISO(mk,cfg.vencIssDia),
+      detalhe:"competência "+fiscalMonthLabel(mk).toLowerCase()+" · dia "+(Number(cfg.vencIssDia)||10)+" do mês seguinte — confirmar na prefeitura"});
   return list.sort(function(a,b){return a.data<b.data?-1:1;});
 }
 function fiscalProximosVencimentos(){
   var hoje=todayISO(), mk=fiscalCurMonth();
-  var all=fiscalVencimentos(fiscalShiftMonth(mk,-1)).concat(fiscalVencimentos(mk));
+  var inicioMk=fiscalInicioISO().slice(0,7);
+  var all=[];
+  for(var i=-1;i<=2;i++){
+    var comp=fiscalShiftMonth(mk,i);
+    if(comp<inicioMk)continue; /* calendário fiscal começa em janeiro/2027 */
+    all=all.concat(fiscalVencimentos(comp));
+  }
+  if(!all.length)all=fiscalVencimentos(inicioMk);
   var futuros=all.filter(function(v){return v.data>=hoje;})
     .sort(function(a,b){return a.data<b.data?-1:1;});
-  return futuros.slice(0,4);
+  /* vencido e ainda não pago/marcado continua avisando (o mais recente
+     de cada obrigação), até o professor registrar o pagamento ou
+     concluir o checklist do mês */
+  var checkKey={"carne-leao":"carne","inss":"inss","cbs-ibs":"cbsibs"};
+  var vencidos={};
+  var passadas=[];
+  for(var j=1;j<=36;j++){
+    var compAnt=fiscalShiftMonth(mk,-j);
+    if(compAnt<inicioMk)break;
+    passadas=passadas.concat(fiscalVencimentos(compAnt));
+  }
+  all.concat(passadas).filter(function(v){return v.data<hoje;}).forEach(function(v){
+    if(!vencidos[v.tipo]||v.data>vencidos[v.tipo].data)vencidos[v.tipo]=v;
+  });
+  var atrasados=Object.keys(vencidos).map(function(t){return vencidos[t];})
+    .filter(function(v){
+      if(fiscalPagoMes(v.competencia,v.tipo)>0)return false;
+      var ck=checkKey[v.tipo];
+      if(ck&&fiscalCheckState(v.competencia)[ck])return false;
+      if(v.tipo!=="inss"&&fiscalMonthTotals(v.competencia).totalRecebido<=0)return false;
+      return true;
+    }).sort(function(a,b){return a.data<b.data?-1:1;});
+  return atrasados.concat(futuros).slice(0,6);
 }
 function fiscalDiasAte(iso){
   var a=new Date(todayISO()+"T12:00:00"), b=new Date(iso+"T12:00:00");
@@ -8912,15 +9011,74 @@ function fiscalTabsHTML(){
       return '<button class="chip'+(atual===t[0]?" active":"")+'" data-action="fiscal-tab" data-tab="'+t[0]+'">'+t[1]+'</button>';
     }).join("")+'</div>';
 }
+function fiscalAvisosCardHTML(){
+  var avisos=fiscalAvisos();
+  if(!avisos.length)return "";
+  return '<section class="card stack" style="margin-bottom:14px"><h3>Avisos fiscais</h3>'+
+    avisos.map(function(a){
+      return '<div class="row"><span class="pill '+(a.nivel==="urgente"?"red":(a.nivel==="atencao"?"gold":""))+'">'+
+        (a.nivel==="urgente"?"Atenção":(a.nivel==="atencao"?"Prepare-se":"Fiscal"))+'</span>'+
+        '<div class="grow">'+esc(a.texto)+'</div>'+
+        '<button class="btn gold small" data-action="fiscal-open" data-tab="'+a.tab+'">Abrir</button></div>';
+    }).join("")+'</section>';
+}
+function fiscalJaneiroHTML(){
+  var cfg=fcfg(), inicio=fiscalInicioISO();
+  var cadastroOk=!!(String(cfg.cpf||"").trim()&&String(cfg.cnpjTecnico||"").trim());
+  var primeiraNota=fiscalData().notas.length>0;
+  var mesInicio=inicio.slice(0,7);
+  var impostosOk=fiscalCheckState(mesInicio)&&Object.keys(fiscalCheckState(mesInicio)).some(function(k){return fiscalCheckState(mesInicio)[k];});
+  var w=fiscalIrpfWindow();
+  function passo(n,feito,titulo,texto,tab,botao){
+    return '<div class="list-row"><span class="pill '+(feito?"green":"gold")+'">'+(feito?"✓":n)+'</span>'+
+      '<div class="grow"><strong>'+titulo+'</strong><div class="muted small-text">'+texto+'</div></div>'+
+      '<button class="btn small'+(feito?"":" gold")+'" data-action="fiscal-open" data-tab="'+tab+'">'+botao+'</button></div>';
+  }
+  return '<section class="card" style="margin-bottom:14px"><h3 style="margin-bottom:6px">Pronto para janeiro — passo a passo</h3>'+
+    '<p class="muted small-text" style="margin-bottom:12px">O Fiscal começa em <strong>'+fmtDate(inicio)+'</strong>. '+
+    'A emissão oficial da nota é feita por você no Emissor Nacional da NFS-e, com seu login gov.br — '+
+    'o app prepara os dados, controla o que foi emitido e avisa os vencimentos. Não emite sozinho.</p>'+
+    '<div class="list-rows">'+
+    passo(1,cadastroOk,"Preencher o Cadastro fiscal",
+      cadastroOk?"CPF e CNPJ técnico já preenchidos.":"CPF, CNPJ técnico (PFAE) e atividade — as regras de segurança já estão ativas, pode preencher.",
+      "cadastro","Cadastro")+
+    passo(2,primeiraNota,"Emitir a primeira nota de um pagamento",
+      primeiraNota?"Já existe nota preparada/emitida no controle.":"Cada baixa do Financeiro aparece em Notas fiscais com aluno, valor e competência prontos para copiar no Emissor Nacional.",
+      "notas","Notas")+
+    passo(3,!!impostosOk,"Conferir os impostos do mês",
+      "Carnê-leão, INSS e CBS/IBS estimados do mês, com vencimentos e checklist.",
+      "impostos","Impostos")+
+    passo(4,false,"Declaração do imposto de renda",
+      "Ano-calendário "+w.anoBase+": janela típica de "+fmtDate(w.inicio)+" a "+fmtDate(w.fim)+
+      " (editável no Cadastro — confirme o prazo oficial na Receita). Os rendimentos a partir de janeiro/2027 entram na declaração entregue em 2028.",
+      "declaracao","Declaração")+
+    '</div></section>';
+}
 function fiscalVencimentosCardHTML(){
   var list=fiscalProximosVencimentos();
-  if(!list.length)return "";
-  return '<section class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Próximos vencimentos</h3>'+
+  var w=fiscalIrpfWindow();
+  var irpfLinha='<div class="list-row"><div class="grow"><strong>Declaração anual do IRPF (ano-calendário '+w.anoBase+')</strong>'+
+    '<div class="muted small-text">Janela típica '+fmtDate(w.inicio)+' a '+fmtDate(w.fim)+
+    ' · datas editáveis no Cadastro — confirmar o prazo oficial na Receita</div></div>'+
+    fiscalDuePill(todayISO()<w.inicio?w.inicio:w.fim)+'</div>';
+  if(!list.length)return '<section class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Calendário fiscal</h3><div class="list-rows">'+irpfLinha+'</div></section>';
+  return '<section class="card" style="margin-top:14px"><h3 style="margin-bottom:10px">Calendário fiscal — próximos vencimentos</h3>'+
     '<div class="list-rows">'+list.map(function(v){
-      return '<div class="list-row"><div class="grow"><strong>'+esc(v.label)+'</strong>'+
+      return '<div class="list-row"><div class="grow"><strong>'+esc(v.label)+' · '+esc(fiscalMonthLabel(v.competencia).toLowerCase())+'</strong>'+
       '<div class="muted small-text">'+fmtDate(v.data)+' · '+esc(v.detalhe)+'</div></div>'+
       fiscalDuePill(v.data)+'</div>';
-    }).join("")+'</div></section>';
+    }).join("")+irpfLinha+'</div></section>';
+}
+function fiscalHomeCardHTML(){
+  if(!fiscalIsProf())return "";
+  var avisos=fiscalAvisos();
+  if(!avisos.length)return "";
+  var principal=avisos[0], segundo=avisos[1];
+  return '<section class="card" style="margin-top:14px"><div class="row"><span class="pill gold">Fiscal</span>'+
+    '<div class="grow"><strong>'+esc(principal.texto)+'</strong>'+
+    (segundo?'<div class="muted small-text">'+esc(segundo.texto)+'</div>':
+      '<div class="muted small-text">Notas do CNPJ técnico, carnê-leão, INSS e declaração — só você vê.</div>')+
+    '</div><button class="btn gold small" data-action="fiscal-open" data-tab="'+principal.tab+'">Abrir fiscal</button></div></section>';
 }
 function viewFiscal(){
   if(!fiscalIsProf())return viewHome();
@@ -8933,10 +9091,8 @@ function viewFiscal(){
     'a nota oficial é emitida por você no <strong>Emissor Nacional da NFS-e</strong>, com seu login gov.br. '+
     'Aqui o app deixa os dados prontos para copiar, controla o que já foi emitido e estima os impostos. '+
     'Você continua pessoa física: carnê-leão, INSS e CBS/IBS, sem virar empresa.</div>';
-  if(pend.semNota>0)
-    html+='<div class="warn" style="margin-bottom:14px"><strong>'+pend.semNota+
-      (pend.semNota===1?" recebimento sem nota fiscal.":" recebimentos sem nota fiscal.")+'</strong> '+
-      'Abra a aba Notas fiscais para preparar cada uma.</div>';
+  html+=fiscalAvisosCardHTML();
+  html+=fiscalJaneiroHTML();
   html+=fiscalTabsHTML();
   if(tab==="impostos")html+=fiscalImpostosHTML();
   else if(tab==="despesas")html+=fiscalDespesasHTML();
@@ -9079,7 +9235,10 @@ function openFiscalNota(idv){
     (n.numero?' · nº '+esc(n.numero):"")+'</p></div>';
   if(n.status!=="emitida"){
     html+='<div class="warn"><strong>Passo a passo:</strong> 1) abra o Emissor Nacional e entre com seu gov.br (prata ou ouro); '+
-      '2) copie os campos abaixo na emissão; 3) volte aqui e registre o número/chave da nota emitida.</div>'+
+      '2) copie os campos abaixo na emissão; 3) volte aqui e registre o número/chave da nota emitida. '+
+      'A emissão oficial é feita por você no Emissor Nacional — o app prepara, controla e avisa.</div>'+
+      (String(n.tomadorDoc||"").trim()?"":'<div class="warn"><strong>Sem CPF do tomador.</strong> Peça o CPF do aluno e edite a nota antes de emitir — ele fica salvo no cadastro do aluno para as próximas.</div>')+
+      '<button class="btn gold block" data-action="fiscal-copy-all" data-id="'+n.id+'">Copiar todos os dados da nota</button>'+
       '<a class="btn primary block" style="text-decoration:none" target="_blank" rel="noopener" href="'+FISCAL_EMISSOR_URL+'">Abrir o Emissor Nacional da NFS-e</a>';
   }
   html+='<div><h3 style="margin-bottom:10px">Dados prontos para copiar</h3><div class="list-rows">'+
@@ -9341,6 +9500,14 @@ function fiscalDeclaracaoHTML(){
     '<strong class="grow" style="text-align:center">Ano-calendário '+ano+'</strong>'+
     '<input id="fiscal-year-input" type="number" min="2020" max="2100" value="'+ano+'" aria-label="Escolher ano" style="width:110px">'+
     '<button class="btn small" data-action="fiscal-year-next" aria-label="Próximo ano">›</button></div>';
+  var wIrpf=fiscalIrpfWindow();
+  html+='<section class="card stack" style="margin-bottom:14px"><h3>Quando declarar</h3>'+
+    '<p>'+esc(fiscalIrpfAviso().texto)+'</p>'+
+    '<p class="muted small-text">Janela configurada: <strong>'+fmtDate(wIrpf.inicio)+' a '+fmtDate(wIrpf.fim)+
+    '</strong> para o ano-calendário '+wIrpf.anoBase+' — editável em Cadastro. É a janela típica (março a maio); '+
+    'o prazo oficial de cada ano é o que a Receita Federal publicar, então confirme quando sair. '+
+    'Os rendimentos a partir de janeiro/2027 entram na declaração entregue em 2028.</p>'+
+    '<button class="btn gold block" data-action="fiscal-open" data-tab="cadastro">Ajustar datas da declaração</button></section>';
   html+='<div class="warn" style="margin-bottom:14px">Você declara como <strong>pessoa física</strong> (o CNPJ técnico não muda isso). '+
     'Esta tela organiza os números do ano para a declaração e para o contador — é organização e estimativa, '+
     'não substitui o contador nem o programa oficial da Receita.</div>';
@@ -9455,6 +9622,14 @@ function fiscalCadastroHTML(){
     '<label>ISS (dia)<input name="vencIssDia" type="number" min="1" max="28" value="'+cfg.vencIssDia+'"></label></div>'+
     '<p class="muted small-text">Carnê-leão vence no último dia útil do mês seguinte (regra da Receita, não editável aqui). '+
     'Confira o dia do CBS/IBS quando a apuração começar.</p>'+
+    '<div class="divider">calendário fiscal e avisos</div>'+
+    '<div class="grid3"><label>Início do Fiscal<input name="inicioFiscal" type="date" value="'+esc(cfg.inicioFiscal||"2027-01-01")+'"></label>'+
+    '<label>Declaração IRPF — abre em<input name="irpfInicio" type="date" value="'+esc(cfg.irpfInicio||"2027-03-01")+'"></label>'+
+    '<label>Declaração IRPF — entrega até<input name="irpfFim" type="date" value="'+esc(cfg.irpfFim||"2027-05-31")+'"></label></div>'+
+    '<div class="grid2"><label>Ano-calendário da declaração<input name="irpfAnoBase" type="number" min="2020" max="2100" value="'+(Number(cfg.irpfAnoBase)||2026)+'"></label>'+
+    '<label>Avisar vencimentos com quantos dias de antecedência<input name="avisoDiasAntes" type="number" min="1" max="120" value="'+(Number(cfg.avisoDiasAntes)||45)+'"></label></div>'+
+    '<p class="muted small-text">A janela março–maio é a típica da declaração do IRPF e fica editável aqui: quando a Receita publicar o prazo oficial do ano, ajuste as datas. '+
+    'Pagamentos antes do início do Fiscal não entram no alerta de “sem nota”. Os avisos aparecem na tela inicial e no Fiscal, com contagem de dias.</p>'+
     '<button class="btn primary block" type="submit">Salvar cadastro fiscal</button></form></section>';
   html+='<section class="card stack" style="margin-top:14px"><h3>Links oficiais</h3>'+
     '<a class="btn gold block" style="text-decoration:none" target="_blank" rel="noopener" href="'+FISCAL_LINKS.emissor+'">Emissor Nacional da NFS-e (emitir nota)</a>'+
@@ -9529,8 +9704,11 @@ function fiscalAction(a,el,idv){
     return;
   }
   if(a==="fiscal-copy-all"){
-    var texto=(ui.fiscalCopyFields||[]).map(function(c){return c[0]+": "+c[1];}).join("\n");
-    if(texto)copyText(texto,"Dados da nota copiados.");
+    var campos=ui.fiscalCopyFields||[];
+    var notaCopiar=f.notas.filter(function(x){return x.id===idv;})[0];
+    if(notaCopiar)campos=fiscalNotaCopyFields(notaCopiar);
+    var texto=campos.map(function(c){return c[0]+": "+c[1];}).join("\n");
+    if(texto)copyText(texto,"Dados da nota copiados. Cole no Emissor Nacional.");
     return;
   }
   if(a==="fiscal-recibo"){openFiscalRecibo(idv);return;}
@@ -9623,8 +9801,14 @@ function fiscalSubmit(form,fd,val){
   var f=fiscalData();
   if(form.id==="form-fiscal-config"){
     var cfg=fcfg();
-    ["nome","cpf","cnpjTecnico","inscMunicipal","cidade","uf","email","atividade","codigoServico","nbs","inssPlano"]
+    ["nome","cpf","cnpjTecnico","inscMunicipal","cidade","uf","email","atividade","codigoServico","nbs","inssPlano",
+     "inicioFiscal","irpfInicio","irpfFim"]
       .forEach(function(k){cfg[k]=val(k);});
+    cfg.irpfAnoBase=Math.round(fnum(val("irpfAnoBase")))||2026;
+    cfg.avisoDiasAntes=Math.max(1,Math.min(120,Math.round(fnum(val("avisoDiasAntes")))||45));
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(cfg.inicioFiscal))cfg.inicioFiscal="2027-01-01";
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(cfg.irpfInicio))cfg.irpfInicio="2027-03-01";
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(cfg.irpfFim))cfg.irpfFim="2027-05-31";
     ["cbsAliq","ibsAliq","issAliq","issFixoMensal","inssAliq","inssBase"]
       .forEach(function(k){cfg[k]=fnum(val(k));});
     cfg.dependentes=Math.max(0,Math.round(fnum(val("dependentes"))));
