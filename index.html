@@ -5883,12 +5883,13 @@ function treinoStudentListHTML(q){
     return '<div class="empty"><strong>Nenhum aluno encontrado</strong>Nada com \u201c'+esc(q)+'\u201d. Confira a busca ou cadastre o aluno.</div>';
   return '<div class="list-rows">'+list.map(function(s){
     var n=DB.workouts.filter(function(w){return w.studentId===s.id;}).length;
+    var nSess=(DB.sessions||[]).filter(function(w){return w.studentId===s.id;}).length;
     return '<button class="student-row" data-action="treino-select-student" data-id="'+s.id+'" aria-label="Montar treino de '+esc(s.name)+'">'+
       '<span class="feed-avatar" aria-hidden="true">'+esc(String(s.name||"?").trim().charAt(0).toUpperCase()||"?")+'</span>'+
       '<span class="grow"><strong>'+esc(s.name)+'</strong>'+
       '<span class="muted small-text">'+esc(s.email)+(s.goal?" \u00b7 "+esc(s.goal):"")+'</span></span>'+
       (/^legacy-/.test(String(s.authUid||""))?'<span class="pill">cadastro sem login</span>':"")+
-      (n?'<span class="pill gold">'+n+(n===1?" ficha":" fichas")+'</span>':'<span class="pill">Sem treino</span>')+
+      (n?'<span class="pill gold">'+n+(n===1?" ficha":" fichas")+'</span>':(nSess?'<span class="pill">'+nSess+(nSess===1?" sessão":" sessões")+' · sem ficha</span>':'<span class="pill">Sem treino</span>'))+
       '<span class="student-chevron" aria-hidden="true">\u203a</span></button>';
   }).join("")+'</div>';
 }
@@ -5919,92 +5920,682 @@ function profFichaHTML(w,s){
   (s&&s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(s.whats,"Ol\u00e1, "+s.name.split(" ")[0]+"! Seu treino j\u00e1 est\u00e1 no app: "+w.title)+'">Avisar no WhatsApp</a>':"")+
   '<button class="btn danger small" data-action="workout-delete" data-id="'+w.id+'">Excluir ficha</button></div></section>';
 }
-/* Resgate de treinos: fichas cujo aluno não está na lista (cadastro
-   provisório apagado/juntado errado, id antigo) e cadastros provisórios
-   com fichas que a junção automática não reconheceu (apelido/e-mail
-   diferente). Nada aqui apaga: o professor entrega a ficha para o aluno
-   certo ou junta o cadastro provisório no definitivo. */
-function treinoRecoveryHTML(){
-  var known={};
-  DB.users.forEach(function(u){known[u.id]=true;});
-  var orphans=(DB.workouts||[]).filter(function(w){return !known[w.studentId];})
-    .map(function(w){return {kind:"workouts",rec:w};})
-    .concat((DB.sessions||[]).filter(function(w){return !known[w.studentId];})
-      .map(function(w){return {kind:"sessions",rec:w};}));
-  var provs=students().filter(function(u){
-    if(!/^legacy-/.test(String(u.authUid||"")))return false;
-    return ["workouts","sessions","presence","charges","contracts","assessments"]
-      .some(function(k){return (DB[k]||[]).some(function(x){return x.studentId===u.id;});});
+/*RESCUE-START*/
+/* Resgate de treinos (v2): o cartão aparece SEMPRE para o professor no
+   topo da aba Treino — antes ele só existia quando já havia ficha órfã
+   na memória e ficava embaixo da lista inteira de alunos, então na
+   prática o professor nunca via. Agora ele mostra o que foi procurado
+   e quantos documentos/fichas existem, e o botão "Procurar treinos em
+   todos os cadastros" varre tudo que as regras do Firestore permitem:
+   listagem completa (ADM), consulta por teacherUid, documento por
+   documento (uid definitivo e legacy-<id> provisório), órfãos guardados
+   no professorData, catálogo compartilhado, documento antigo app/state
+   (bloqueado pelas regras — se estiver legível, as fichas de lá entram
+   na lista) e o que há neste aparelho. Ficha encontrada fora do aluno
+   certo aparece com o dono provável para o professor entregar; também
+   dá para importar só as fichas do arquivo de backup da migração, sem
+   substituir nada. Nada aqui apaga documento nem ficha. */
+function rescueWhatsKey(s){
+  var d=String(s||"").replace(/\D/g,"");
+  return d.length>=10?d.slice(-11):"";
+}
+function rescueIsProv(u){return /^legacy-/.test(String((u&&u.authUid)||""));}
+function rescueFichasFromRecords(records){
+  var out=[];
+  ["workouts","sessions"].forEach(function(kind){
+    var arr=records&&records[kind];
+    if(!Array.isArray(arr))return;
+    arr.forEach(function(rec){
+      if(rec&&typeof rec==="object")out.push({kind:kind,rec:rec});
+    });
   });
-  if(!orphans.length&&!provs.length)return "";
-  var definitivos=students().filter(function(u){
-    return !/^legacy-/.test(String(u.authUid||""));})
-    .sort(function(a,b){return String(a.name).localeCompare(String(b.name),"pt-BR");});
-  function options(selId,suggestedId){
-    return '<select id="'+selId+'" aria-label="Aluno que vai receber">'+
-      definitivos.map(function(u){
-        return '<option value="'+u.id+'"'+
-          (suggestedId!=null&&u.id===suggestedId?" selected":"")+'>'+esc(u.name)+
-          (u.email?" · "+esc(u.email):"")+'</option>';}).join("")+'</select>';
+  return out;
+}
+/* Dono provável de uma ficha achada fora do lugar: e-mail igual manda;
+   depois o id antigo igual; depois WhatsApp igual + primeiro nome igual
+   ou um começo do outro (Dani/Dani Brune, Jacque/Jacqueline). Só sugere
+   no seletor — quem entrega é o professor, com um toque. */
+function rescueSuggestOwner(info,users){
+  info=info||{};
+  var alunos=(users||[]).filter(function(u){return u.role==="aluno";});
+  var em=String(info.email||"").trim().toLowerCase();
+  if(em){
+    var byEmail=alunos.filter(function(u){
+      return String(u.email||"").trim().toLowerCase()===em;});
+    if(byEmail.length===1)return byEmail[0].id;
+    var def=byEmail.filter(function(u){return !rescueIsProv(u);});
+    if(def.length===1)return def[0].id;
+    if(byEmail.length>1)return null;
   }
-  function suggestedFor(prov){
-    /* sugestão (não junção automática): mesmo WhatsApp + primeiro nome
-       igual ou um começo do outro — Dani/Dani Brune, Jacque/Jacqueline.
-       O professor confere e toca em juntar. */
-    var digits=function(v){var d=String(v||"").replace(/\D/g,"");
-      return d.length>=10?d.slice(-11):"";};
+  if(info.legacyId!=null){
+    var byId=alunos.filter(function(u){
+      return String(u.id)===String(info.legacyId);});
+    if(byId.length===1&&!rescueIsProv(byId[0]))return byId[0].id;
+  }
+  var wk=rescueWhatsKey(info.whats);
+  if(wk&&info.name){
     var first=function(v){return foldName(v).split(" ")[0]||"";};
-    var wk=digits(prov.whats); if(!wk)return null;
-    var match=definitivos.filter(function(u){
-      if(digits(u.whats)!==wk)return false;
-      var a=first(prov.name),b=first(u.name);
+    var a=first(info.name);
+    var byWhats=alunos.filter(function(u){
+      if(rescueIsProv(u)||rescueWhatsKey(u.whats)!==wk)return false;
+      var b=first(u.name);
       if(!a||!b)return false;
       if(a===b)return true;
       var short=a.length<b.length?a:b,long=a.length<b.length?b:a;
       return short.length>=3&&long.indexOf(short)===0;
     });
-    return match.length===1?match[0].id:null;
+    if(byWhats.length===1)return byWhats[0].id;
   }
-  var html='<section class="card stack" style="margin-top:14px;border:1px solid var(--gold,#c9a227)">'+
-    '<div><h3>Treinos encontrados para resgatar</h3>'+
-    '<p class="muted small-text" style="margin-top:4px">Estas fichas estão salvas no Firebase, mas ligadas a um cadastro provisório ou antigo — por isso o aluno aparecia sem treino. Entregue para o aluno certo: nada é apagado.</p></div>';
-  orphans.forEach(function(o){
-    var w=o.rec;
-    html+='<div class="list-row"><div class="grow"><strong>'+esc(w.title||"Treino")+'</strong>'+
-      '<span class="muted small-text"> · '+(w.exercises?w.exercises.length:0)+' exercícios'+
-      (w.created?' · montado em '+esc(fmtDate(w.created)):"")+'</span></div>'+
-      options("recover-target-"+o.kind+"-"+w.id)+
-      '<button class="btn gold small" data-action="recover-orphan-workout" data-kind="'+o.kind+'" data-id="'+w.id+'">Entregar</button></div>';
+  return null;
+}
+function rescueOwnerLabel(info){
+  info=info||{};
+  var bits=[];
+  if(info.name)bits.push(info.name);
+  if(info.email)bits.push(info.email);
+  if(info.legacyId!=null)bits.push("cadastro antigo nº "+info.legacyId);
+  return bits.length?bits.join(" · "):"dono não identificado";
+}
+/* Linhas entregáveis: fichas na memória sem aluno dono (ou no nome do
+   professor) + fichas achadas na varredura/backup que ainda não estão
+   com um aluno definitivo. Ficha de cadastro provisório presente na
+   lista entra pela linha "juntar cadastro", não duplicada aqui. */
+function rescueRows(){
+  var known={};
+  DB.users.forEach(function(u){known[u.id]=u;});
+  var rows=[],seen={};
+  function pushRow(kind,rec,source,ownerInfo,inDB){
+    var key=kind+"|"+String(rec&&rec.id);
+    if(seen[key]){
+      if(source&&seen[key].sources.indexOf(source)<0)
+        seen[key].sources.push(source);
+      return;
+    }
+    var row={kind:kind,rec:rec,sources:source?[source]:[],
+      ownerInfo:ownerInfo||{legacyId:rec?rec.studentId:null},
+      inDB:!!inDB};
+    seen[key]=row;rows.push(row);
+  }
+  ["workouts","sessions"].forEach(function(kind){
+    (DB[kind]||[]).forEach(function(rec){
+      var owner=known[rec.studentId];
+      if(!owner||owner.role!=="aluno")
+        pushRow(kind,rec,"já carregada no app, sem aluno dono",
+          {legacyId:rec.studentId,
+           name:owner?owner.name:""},true);
+    });
   });
-  provs.forEach(function(u){
-    var n=(DB.workouts||[]).filter(function(w){return w.studentId===u.id;}).length+
-      (DB.sessions||[]).filter(function(w){return w.studentId===u.id;}).length;
-    html+='<div class="list-row"><div class="grow"><strong>'+esc(u.name)+'</strong>'+
-      '<span class="muted small-text"> · cadastro sem login'+(u.email?" · "+esc(u.email):"")+
-      (u.whats?" · "+esc(u.whats):"")+' · '+n+(n===1?" ficha":" fichas")+'</span></div>'+
-      options("merge-target-"+u.id,suggestedFor(u))+
-      '<button class="btn gold small" data-action="merge-student-into" data-id="'+u.id+'">Juntar neste aluno</button></div>';
+  (ui.rescueExternal||[]).forEach(function(item){
+    if(!item||!item.rec)return;
+    var inDB=(DB[item.kind]||[]).filter(function(x){
+      return String(x.id)===String(item.rec.id);})[0];
+    if(inDB){
+      var owner=known[inDB.studentId];
+      /* já está com aluno definitivo (ou provisório da lista, que se
+         resolve juntando o cadastro): não é ficha perdida */
+      if(owner&&owner.role==="aluno")return;
+    }
+    pushRow(item.kind,item.rec,item.source,item.ownerInfo,!!inDB);
   });
+  rows.forEach(function(row){
+    row.suggestedId=rescueSuggestOwner(row.ownerInfo,DB.users);
+  });
+  return rows;
+}
+function rescueProvStudents(){
+  return students().filter(function(u){
+    if(!rescueIsProv(u))return false;
+    return ["workouts","sessions","presence","charges","contracts",
+      "assessments"].some(function(k){
+        return (DB[k]||[]).some(function(x){return x.studentId===u.id;});
+      });
+  });
+}
+function rescueDiagnostics(){
+  var alunos=students();
+  var fichas=(DB.workouts||[]).length+(DB.sessions||[]).length;
+  var semTreino=alunos.filter(function(u){
+    return !(DB.workouts||[]).some(function(w){return w.studentId===u.id;});
+  });
+  var cache=(typeof fb!=="undefined"&&fb.cache)?fb.cache:null;
+  var orphanFichas=0;
+  if(cache&&cache.professorData)
+    orphanFichas=rescueFichasFromRecords(
+      cache.professorData.orphanRecords).length;
+  return {
+    alunos:alunos.length,
+    provs:alunos.filter(rescueIsProv).length,
+    fichas:fichas,
+    workouts:(DB.workouts||[]).length,
+    sessions:(DB.sessions||[]).length,
+    semTreino:semTreino,
+    perfis:cache?Object.keys(cache.profiles||{}).length:0,
+    docsRegistros:cache?Object.keys(cache.userdata||{}).length:0,
+    orphanFichas:orphanFichas,
+    isAdm:!!(typeof fb!=="undefined"&&fb.ctx&&fb.ctx.isAdm),
+    conectado:!!(typeof fb!=="undefined"&&fb.connected&&fb.ctx&&
+      fb.mode==="v2")
+  };
+}
+function rescueTargetOptions(selId,suggestedId){
+  var alunos=students().slice().sort(function(a,b){
+    var pa=rescueIsProv(a)?1:0,pb=rescueIsProv(b)?1:0;
+    return pa-pb||String(a.name).localeCompare(String(b.name),"pt-BR");
+  });
+  return '<select id="'+selId+'" aria-label="Aluno que vai receber a ficha" '+
+    'style="max-width:100%;flex:1 1 200px;min-width:0">'+
+    alunos.map(function(u){
+      return '<option value="'+u.id+'"'+
+        (suggestedId!=null&&String(u.id)===String(suggestedId)?
+          " selected":"")+'>'+esc(u.name)+
+        (u.email?" · "+esc(u.email):"")+
+        (rescueIsProv(u)?" (sem login)":"")+'</option>';
+    }).join("")+'</select>';
+}
+function treinoRecoveryHTML(compact){
+  if(!session||session.role!=="professor")return "";
+  var diag=rescueDiagnostics();
+  var rows=rescueRows();
+  var provs=rescueProvStudents();
+  ui._rescueRows=rows;
+  /* Varredura automática uma vez por abertura do app: o professor não
+     precisa adivinhar que tem botão — mas o botão continua aqui para
+     procurar de novo quando quiser. */
+  if(diag.conectado&&!ui.rescueScan&&!ui.rescueScanning&&
+     !ui.rescueAutoDone){
+    ui.rescueAutoDone=true;
+    setTimeout(function(){
+      if(session&&session.role==="professor")rescueScanAll();
+    },60);
+  }
+  var html='<section class="card stack" id="rescue-card" '+
+    'style="margin-top:14px;border:1px solid var(--gold,#c9a227)">';
+  html+='<div><h3>Treinos encontrados para resgatar</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">'+
+    (rows.length||provs.length
+      ?"Estas fichas estão salvas, mas ligadas a um cadastro provisório, "+
+       "antigo ou sem dono — por isso o aluno aparece “Sem treino”. "+
+       "Entregue para o aluno certo: nada é apagado."
+      :"Nenhuma ficha perdida na tela agora. Abaixo está o que foi "+
+       "procurado e quantos documentos e fichas o app enxerga — se um "+
+       "aluno continua “Sem treino”, toque em procurar em todos os "+
+       "cadastros.")+'</p></div>';
+  html+='<p class="muted small-text">Carregado agora: <strong>'+
+    diag.alunos+' aluno(s)</strong>'+
+    (diag.provs?' ('+diag.provs+' sem login)':"")+
+    ' · <strong>'+diag.fichas+' ficha(s)</strong> ('+diag.workouts+
+    ' de treino + '+diag.sessions+' de Tabata/Funcional)'+
+    ' · '+diag.perfis+' perfil(is) e '+diag.docsRegistros+
+    ' documento(s) de registros lidos do Firebase'+
+    (diag.orphanFichas?' · '+diag.orphanFichas+
+      ' ficha(s) guardada(s) como órfã(s) no seu documento de professor':"")+
+    ' · sua conta: '+(diag.isAdm?"professor ADM (enxerga todos os cadastros)":
+      "professor (enxerga os cadastros ligados a você)")+'.</p>';
+  if(diag.semTreino.length)
+    html+='<p class="muted small-text">Sem ficha de treino na lista: <strong>'+
+      esc(diag.semTreino.map(function(u){return u.name;}).join(", "))+
+      '</strong>.</p>';
+  if(!diag.conectado)
+    html+='<p class="muted small-text">Você não está conectado ao Firebase '+
+      'nesta sessão, então a procura completa não roda. Entre com seu '+
+      'login de professor, com internet, e volte aqui.</p>';
+  html+='<button class="btn gold block" data-action="rescue-scan"'+
+    (ui.rescueScanning||!diag.conectado?" disabled":"")+'>'+
+    (ui.rescueScanning?"Procurando em todos os cadastros…":
+      "Procurar treinos em todos os cadastros")+'</button>';
+  if(ui.rescueScan&&!compact){
+    html+='<div class="stack"><strong class="small-text">Última procura '+
+      'completa · '+esc(fmtDateTime(ui.rescueScan.at))+'</strong>'+
+      ui.rescueScan.sources.map(function(s){
+        return '<p class="muted small-text">• <strong>'+esc(s.label)+
+          ':</strong> '+esc(s.detail)+'</p>';
+      }).join("")+'</div>';
+    if(ui.rescueScan.nothingFound)
+      html+='<p class="muted small-text"><strong>Conclusão da procura:</strong> '+
+        'não há ficha escondida em nenhum documento que as regras do '+
+        'Firebase deixam o app ler. Se as fichas foram montadas antes da '+
+        'migração e não entraram nos documentos novos, elas só podem '+
+        'estar no documento antigo <strong>app/state</strong> — hoje '+
+        'bloqueado pelas regras para o app, mas visível para você no '+
+        'console do Firebase (Firestore Database &gt; app &gt; state; '+
+        '<strong>não apague esse documento</strong>) — ou no arquivo de '+
+        'backup baixado na migração. Importe esse arquivo logo abaixo: '+
+        'só as fichas dele entram na lista, sem substituir nada do que '+
+        'está no app.</p>';
+  }
+  if(rows.length){
+    html+='<div class="stack"><strong class="small-text">Fichas para '+
+      'entregar ('+rows.length+')</strong>';
+    rows.forEach(function(row,i){
+      var w=row.rec;
+      html+='<div class="list-row"><div class="grow" style="min-width:0">'+
+        '<strong>'+esc(w.title||"Treino")+'</strong>'+
+        '<span class="muted small-text"> · '+
+        (row.kind==="sessions"?"Tabata/Funcional":"treino")+' · '+
+        (Array.isArray(w.exercises)?w.exercises.length:0)+' exercícios'+
+        (w.created?' · montada em '+esc(fmtDate(w.created)):"")+
+        '<br>Dono provável: '+esc(rescueOwnerLabel(row.ownerInfo))+
+        '<br>Onde estava: '+esc(row.sources.join("; "))+
+        '</span></div>'+
+        rescueTargetOptions("rescue-target-"+i,row.suggestedId)+
+        '<button class="btn gold small" data-action="rescue-deliver" '+
+        'data-i="'+i+'">Entregar</button></div>';
+    });
+    html+='</div>';
+  }
+  if(provs.length){
+    html+='<div class="stack"><strong class="small-text">Cadastros sem '+
+      'login com histórico ('+provs.length+')</strong>';
+    provs.forEach(function(u){
+      var fichas=(DB.workouts||[]).concat(DB.sessions||[])
+        .filter(function(w){return w.studentId===u.id;});
+      html+='<div class="list-row"><div class="grow" style="min-width:0">'+
+        '<strong>'+esc(u.name)+'</strong>'+
+        '<span class="muted small-text"> · cadastro sem login'+
+        (u.email?" · "+esc(u.email):"")+(u.whats?" · "+esc(u.whats):"")+
+        ' · '+fichas.length+(fichas.length===1?" ficha":" fichas")+
+        (fichas.length?'<br>'+esc(fichas.map(function(w){
+          return w.title||"Treino";}).join(" · ")):"")+
+        '</span></div>'+
+        rescueTargetOptions("merge-target-"+u.id,
+          rescueSuggestOwner({email:u.email,name:u.name,whats:u.whats},
+            DB.users))+
+        '<button class="btn gold small" data-action="merge-student-into" '+
+        'data-id="'+u.id+'">Juntar neste aluno</button></div>';
+    });
+    html+='</div>';
+  }
+  if(!compact){
+    html+='<label>Importar fichas do backup da migração (arquivo .json '+
+      'baixado no aparelho)<input id="rescue-backup-import" type="file" '+
+      'accept="application/json,.json"></label>'+
+      '<p class="muted small-text">Importar aqui <strong>não substitui</strong> '+
+      'nada: as fichas do arquivo só aparecem na lista acima para você '+
+      'entregar uma a uma. Não use o “Restaurar backup” de Mais &gt; '+
+      'Firebase para isso — aquele troca todos os dados atuais pelos do '+
+      'arquivo.</p>';
+    if(ui.rescueBackupInfo)
+      html+='<p class="muted small-text">Backup lido: <strong>'+
+        esc(ui.rescueBackupInfo.name)+'</strong> · '+
+        ui.rescueBackupInfo.fichas+' ficha(s) no arquivo, '+
+        ui.rescueBackupInfo.novas+' ainda não estavam com aluno definitivo.'+
+        '</p>';
+  }
   return html+'</section>';
 }
+function rescueExternalFromDoc(path,data,profilesByUid){
+  var out=[];
+  if(!data)return out;
+  var uidKey=String(path).split("/").slice(1).join("/");
+  var profile=(profilesByUid||{})[uidKey]||{};
+  var ownerInfo={
+    legacyId:data.legacyId!=null?data.legacyId:
+      (profile.legacyId!=null?profile.legacyId:null),
+    email:data.email||profile.email||"",
+    name:profile.name||"",
+    whats:profile.whats||""
+  };
+  rescueFichasFromRecords(data.records).forEach(function(f){
+    out.push({kind:f.kind,rec:JSON.parse(JSON.stringify(f.rec)),
+      source:"documento "+path,ownerInfo:ownerInfo,tag:"scan"});
+  });
+  return out;
+}
+function rescueScanAll(){
+  if(!session||session.role!=="professor")return Promise.resolve(false);
+  if(typeof fb==="undefined"||!fb.db||!fb.ctx||fb.mode!=="v2"){
+    toast("Entre como professor, conectado ao Firebase, para procurar.");
+    return Promise.resolve(false);
+  }
+  if(ui.rescueScanning)return Promise.resolve(false);
+  ui.rescueScanning=true;
+  renderApp();
+  var ctx=fb.ctx;
+  var sources=[];
+  var profiles={},userdata={};
+  var denied=function(e){
+    return e&&e.code==="permission-denied";};
+  function note(label,detail){sources.push({label:label,detail:detail});}
+  function fichasCount(docs){
+    var n=0;
+    Object.keys(docs).forEach(function(k){
+      n+=rescueFichasFromRecords(docs[k]&&docs[k].records).length;});
+    return n;
+  }
+  function listAll(col,target){
+    return fb.db.collection(col).get().then(function(snap){
+      var n=0;
+      snap.forEach(function(d){target[d.id]=d.data();n++;});
+      return {ok:true,n:n};
+    }).catch(function(e){return {ok:false,err:e};});
+  }
+  function queryTeacher(col,target){
+    return fb.db.collection(col).where("teacherUid","==",ctx.authUid).get()
+      .then(function(snap){
+        var n=0;
+        snap.forEach(function(d){
+          if(!target[d.id])n++;
+          target[d.id]=d.data();});
+        return {ok:true,n:n};
+      }).catch(function(e){return {ok:false,err:e};});
+  }
+  var scan={};
+  return listAll("users",profiles).then(function(r){
+    scan.usersAll=r;
+    if(r.ok)note("Todos os perfis (users)",
+      r.n+" documento(s) lidos — listagem completa permitida (ADM).");
+    else note("Todos os perfis (users)",
+      denied(r.err)?"listagem completa negada pelas regras (sua conta "+
+        "não é ADM nelas); procurei pelos cadastros ligados a você.":
+        "não deu para listar ("+((r.err&&r.err.code)||"erro")+").");
+    return listAll("userdata",userdata);
+  }).then(function(r){
+    scan.userdataAll=r;
+    if(r.ok)note("Todos os registros (userdata)",
+      r.n+" documento(s), "+fichasCount(userdata)+
+      " ficha(s) no total, contando as já entregues.");
+    else note("Todos os registros (userdata)",
+      denied(r.err)?"listagem completa negada pelas regras; procurei "+
+        "pelos documentos ligados a você e um a um.":
+        "não deu para listar ("+((r.err&&r.err.code)||"erro")+").");
+    if(scan.usersAll.ok&&scan.userdataAll.ok)return null;
+    return queryTeacher("users",profiles).then(function(r2){
+      note("Perfis ligados a você (teacherUid)",
+        r2.ok?r2.n+" perfil(is) a mais encontrados.":
+          "consulta negada ("+((r2.err&&r2.err.code)||"erro")+").");
+      return queryTeacher("userdata",userdata);
+    }).then(function(r2){
+      note("Registros ligados a você (teacherUid)",
+        r2.ok?r2.n+" documento(s) a mais, "+fichasCount(userdata)+
+            " ficha(s) encontradas até aqui.":
+          "consulta negada ("+((r2.err&&r2.err.code)||"erro")+").");
+    });
+  }).then(function(){
+    /* Documento por documento: uid definitivo e legacy-<id> de cada
+       aluno conhecido e de cada perfil achado. É aqui que aparece o
+       provisório cujo teacherUid está vazio/antigo e que a consulta
+       por professor deixa fora. */
+    var keys={};
+    DB.users.forEach(function(u){
+      if(u.authUid)keys[u.authUid]=true;
+      if(u.id!=null)keys["legacy-"+u.id]=true;
+    });
+    Object.keys(profiles).forEach(function(uidKey){
+      keys[uidKey]=true;
+      var p=profiles[uidKey];
+      if(p&&p.legacyId!=null)keys["legacy-"+p.legacyId]=true;
+    });
+    var list=Object.keys(keys);
+    var read=0,negados=[];
+    return Promise.all(list.map(function(uidKey){
+      var jobs=[];
+      if(!profiles[uidKey])jobs.push(
+        docRef("users/"+uidKey).get().then(function(s){
+          if(s&&s.exists)profiles[uidKey]=s.data();
+        }).catch(function(e){
+          if(denied(e))negados.push("users/"+uidKey);}));
+      if(!userdata[uidKey])jobs.push(
+        docRef("userdata/"+uidKey).get().then(function(s){
+          if(s&&s.exists){userdata[uidKey]=s.data();read++;}
+        }).catch(function(e){
+          if(denied(e))negados.push("userdata/"+uidKey);}));
+      return Promise.all(jobs);
+    })).then(function(){
+      note("Documento por documento",
+        list.length+" cadastro(s) conferidos pelo id (definitivo e "+
+        "provisório legacy-), "+read+" documento(s) de registros a "+
+        "mais lidos, "+fichasCount(userdata)+" ficha(s) no total"+
+        (negados.length?". Negados pelas regras: "+negados.join(", ")+
+          " — documento com teacherUid diferente do seu e conta sem "+
+          "ADM não abre nem pelo id.":"."));
+    });
+  }).then(function(){
+    return docRef("professorData/"+ctx.authUid).get()
+      .then(function(s){
+        var data=s&&s.exists?s.data():null;
+        var n=data?rescueFichasFromRecords(data.orphanRecords).length:0;
+        note("Órfãos no seu documento de professor",
+          n+" ficha(s) guardada(s) ali.");
+        scan.professorData=data;
+      }).catch(function(e){
+        note("Órfãos no seu documento de professor",
+          "não deu para ler ("+((e&&e.code)||"erro")+").");});
+  }).then(function(){
+    return docRef("shared/catalog").get().then(function(s){
+      var data=s&&s.exists?s.data():null;
+      var extra=[];
+      if(data){
+        ["workouts","sessions"].forEach(function(kind){
+          if(Array.isArray(data[kind]))data[kind].forEach(function(rec){
+            if(rec&&typeof rec==="object")extra.push({kind:kind,
+              rec:JSON.parse(JSON.stringify(rec)),
+              source:"catálogo compartilhado (shared/catalog)",
+              ownerInfo:{legacyId:rec.studentId},tag:"scan"});
+          });
+        });
+      }
+      scan.sharedExtra=extra;
+      note("Catálogo compartilhado (shared/catalog)",
+        extra.length?extra.length+" ficha(s) achada(s) ali (lugar "+
+          "inesperado — confira o dono antes de entregar).":
+          "nenhuma ficha ali; ele guarda planos, exercícios criados e "+
+          "modelos, não fichas de aluno.");
+    }).catch(function(e){
+      scan.sharedExtra=[];
+      note("Catálogo compartilhado (shared/catalog)",
+        "não deu para ler ("+((e&&e.code)||"erro")+").");});
+  }).then(function(){
+    return metaRef().get().then(function(s){
+      var meta=s&&s.exists?s.data():null;
+      if(meta&&meta.teacherUid&&meta.teacherUid!==ctx.authUid)
+        note("Professor principal (app/meta)",
+          "ATENÇÃO: o professor principal gravado é outro login "+
+          "(teacherUid diferente do seu). Cadastro novo de aluno se "+
+          "liga a ele, não a você — por isso pode sumir da sua lista.");
+      else
+        note("Professor principal (app/meta)",
+          "é o seu login; aluno novo se liga a você.");
+    }).catch(function(){});
+  }).then(function(){
+    scan.legacyExtra=[];
+    return stateRef().get({source:"server"}).then(function(s){
+      if(!s||!s.exists){
+        note("Documento antigo (app/state)",
+          "não existe mais no Firebase. Se a ficha só estava nele, "+
+          "restou o arquivo de backup da migração.");
+        return;
+      }
+      var data=s.data()||{};
+      var db=data.db||data;
+      var usersById={};
+      (Array.isArray(db.users)?db.users:[]).forEach(function(u){
+        usersById[u.id]=u;});
+      ["workouts","sessions"].forEach(function(kind){
+        (Array.isArray(db[kind])?db[kind]:[]).forEach(function(rec){
+          if(!rec||typeof rec!=="object")return;
+          var owner=usersById[rec.studentId]||{};
+          scan.legacyExtra.push({kind:kind,
+            rec:JSON.parse(JSON.stringify(rec)),
+            source:"documento antigo app/state",
+            ownerInfo:{legacyId:rec.studentId,email:owner.email||"",
+              name:owner.name||"",whats:owner.whats||""},tag:"legado"});
+        });
+      });
+      note("Documento antigo (app/state)",
+        "ainda legível e com "+scan.legacyExtra.length+" ficha(s) — "+
+        "elas entraram na lista para entregar. Não apague esse "+
+        "documento antes de entregar todas.");
+    }).catch(function(e){
+      if(denied(e))
+        note("Documento antigo (app/state)",
+          "bloqueado pelas regras novas (esperado depois da migração): "+
+          "o app não consegue ler. Se alguma ficha ficou só nele, ela "+
+          "só aparece no console do Firebase (Firestore > app > state) "+
+          "ou no backup baixado na migração.");
+      else
+        note("Documento antigo (app/state)",
+          "não deu para conferir ("+((e&&e.code)||"erro")+").");
+    });
+  }).then(function(){
+    var keys=[];
+    try{
+      for(var i=0;i<window.localStorage.length;i++)
+        keys.push(window.localStorage.key(i));
+    }catch(e){}
+    var comFicha=keys.filter(function(k){
+      try{
+        var v=window.localStorage.getItem(k)||"";
+        return v.indexOf('"workouts"')>=0;
+      }catch(e){return false;}
+    });
+    note("Neste aparelho (armazenamento do navegador)",
+      comFicha.length?"há dado com fichas em: "+comFicha.join(", ")+".":
+        "nenhuma ficha guardada aqui — só configuração do Firebase, "+
+        "checklist e preferências. O backup da migração é o arquivo "+
+        ".json baixado, não fica dentro do app.");
+  }).then(function(){
+    /* Junta o que foi achado no cache (sem remover nada) para a tela
+       remontar com os cadastros provisórios que faltavam. */
+    if(fb.cache){
+      Object.keys(profiles).forEach(function(k){
+        fb.cache.profiles[k]=profiles[k];});
+      Object.keys(userdata).forEach(function(k){
+        fb.cache.userdata[k]=userdata[k];});
+      if(scan.professorData)fb.cache.professorData=scan.professorData;
+    }
+    var external=[];
+    Object.keys(userdata).forEach(function(uidKey){
+      external=external.concat(
+        rescueExternalFromDoc("userdata/"+uidKey,userdata[uidKey],
+          profiles));
+    });
+    if(scan.professorData)
+      rescueFichasFromRecords(scan.professorData.orphanRecords)
+        .forEach(function(f){
+          external.push({kind:f.kind,
+            rec:JSON.parse(JSON.stringify(f.rec)),
+            source:"órfãos no seu documento de professor",
+            ownerInfo:{legacyId:f.rec.studentId},tag:"scan"});
+        });
+    external=external.concat(scan.sharedExtra||[])
+      .concat(scan.legacyExtra||[]);
+    /* Mantém o que veio do arquivo de backup importado antes. */
+    var backupItems=(ui.rescueExternal||[]).filter(function(item){
+      return item.tag==="backup";});
+    ui.rescueExternal=external.concat(backupItems);
+    if(typeof secMaybeApplyRemote==="function")secMaybeApplyRemote();
+    var rows=rescueRows();
+    var provs=rescueProvStudents();
+    ui.rescueScan={at:new Date().toISOString(),sources:sources,
+      nothingFound:!rows.length&&!provs.length};
+    ui.rescueScanning=false;
+    renderApp();
+    toast(rows.length||provs.length
+      ?"Procura pronta: "+rows.length+" ficha(s) para entregar e "+
+        provs.length+" cadastro(s) sem login com histórico."
+      :"Procura pronta: nenhuma ficha escondida nos documentos que o "+
+        "app consegue ler. Veja o resumo no cartão de resgate.");
+    return true;
+  }).catch(function(e){
+    ui.rescueScanning=false;
+    ui.rescueScan={at:new Date().toISOString(),
+      sources:sources.concat([{label:"Procura",
+        detail:"parou no meio ("+((e&&e.code)||(e&&e.message)||"erro")+
+          "). Confira a internet e toque em procurar de novo."}]),
+      nothingFound:false};
+    renderApp();
+    return false;
+  });
+}
+function rescueDeliver(index){
+  if(!session||session.role!=="professor")return;
+  var row=(ui._rescueRows||[])[index];
+  var selEl=$("#rescue-target-"+index);
+  var target=selEl?userById(Number(selEl.value)):null;
+  if(!row||!target){toast("Escolha o aluno que vai receber a ficha.");return;}
+  var existing=(DB[row.kind]||[]).filter(function(x){
+    return String(x.id)===String(row.rec.id);})[0];
+  if(existing){
+    existing.studentId=target.id;
+  }else{
+    var copy=JSON.parse(JSON.stringify(row.rec));
+    copy.studentId=target.id;
+    if(!Array.isArray(copy.exercises))copy.exercises=[];
+    if(!copy.title)copy.title="Treino";
+    DB[row.kind].push(copy);
+  }
+  ui.rescueExternal=(ui.rescueExternal||[]).filter(function(item){
+    return !(item.kind===row.kind&&
+      String(item.rec.id)===String(row.rec.id));});
+  notify(target.id,"Você tem treino novo!",
+    "O professor montou a ficha “"+(row.rec.title||"Treino")+"” para você.");
+  toast("Ficha “"+(row.rec.title||"Treino")+"” entregue para "+
+    target.name+".");
+  renderApp();
+}
+function rescueImportBackup(file){
+  if(!file)return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var data=JSON.parse(reader.result);
+      var db=data&&data.db?data.db:data;
+      if(!db||!Array.isArray(db.users))throw new Error("formato");
+      var usersById={};
+      db.users.forEach(function(u){usersById[u.id]=u;});
+      var known={};
+      DB.users.forEach(function(u){known[u.id]=u;});
+      var items=[],total=0,novas=0;
+      ["workouts","sessions"].forEach(function(kind){
+        (Array.isArray(db[kind])?db[kind]:[]).forEach(function(rec){
+          if(!rec||typeof rec!=="object")return;
+          total++;
+          var inDB=(DB[kind]||[]).filter(function(x){
+            return String(x.id)===String(rec.id);})[0];
+          if(inDB&&known[inDB.studentId]&&
+             known[inDB.studentId].role==="aluno"&&
+             !rescueIsProv(known[inDB.studentId]))return;
+          novas++;
+          var owner=usersById[rec.studentId]||{};
+          items.push({kind:kind,rec:JSON.parse(JSON.stringify(rec)),
+            source:"arquivo de backup "+file.name,
+            ownerInfo:{legacyId:rec.studentId,email:owner.email||"",
+              name:owner.name||"",whats:owner.whats||""},tag:"backup"});
+        });
+      });
+      ui.rescueExternal=(ui.rescueExternal||[])
+        .filter(function(item){return item.tag!=="backup";})
+        .concat(items);
+      ui.rescueBackupInfo={name:file.name,fichas:total,novas:novas};
+      toast(novas
+        ?"Backup lido: "+novas+" ficha(s) entraram na lista para entregar."
+        :"Backup lido: nenhuma ficha nova — as do arquivo já estão com "+
+          "os alunos.");
+      renderApp();
+    }catch(e){
+      toast("Esse arquivo não é um backup válido do Team Elite.");
+    }
+  };
+  reader.readAsText(file);
+}
+/*RESCUE-END*/
 function viewWorkoutProf(){
   var list=students();
   var html=head("Treinos","Escolha o aluno e monte o treino dentro dele \u2014 fichas A, B, C e D s\u00f3 dele, sem misturar com os outros alunos.");
   if(!list.length){
-    return html+'<div class="empty" style="margin-top:14px"><strong>Cadastre um aluno primeiro</strong>Depois voc\u00ea monta a ficha dele aqui, dentro do aluno.</div>'+
+    return html+treinoRecoveryHTML()+'<div class="empty" style="margin-top:14px"><strong>Cadastre um aluno primeiro</strong>Depois voc\u00ea monta a ficha dele aqui, dentro do aluno.</div>'+
     '<button class="btn primary block" style="margin-top:14px" data-action="open-register-student">+ Cadastrar aluno</button>'+
     '<section class="card" style="margin-top:14px">'+newExerciseFormHTML(false)+'</section>';
   }
   var sel=userById(ui.treinoStudentId);
   if(!sel||sel.role!=="aluno"){
     ui.treinoStudentId=null;
-    return html+
-    '<section class="card stack"><div><h3>Para qual aluno?</h3>'+
+    return html+treinoRecoveryHTML()+
+    '<section class="card stack" style="margin-top:14px"><div><h3>Para qual aluno?</h3>'+
     '<p class="muted small-text" style="margin-top:4px">Toque no aluno para ver e montar as fichas dele. As fichas dos outros alunos n\u00e3o aparecem aqui.</p></div>'+
     '<div class="row"><input id="treino-student-search" type="search" placeholder="Buscar aluno por nome, e-mail ou WhatsApp" value="'+esc(ui.treinoSearch||"")+'" aria-label="Buscar aluno" style="flex:1 1 210px;min-width:0">'+
     '<button class="btn primary" data-action="open-register-student">+ Cadastrar aluno</button></div>'+
-    '<div id="treino-students-list">'+treinoStudentListHTML(ui.treinoSearch||"")+'</div></section>'+
-    treinoRecoveryHTML();
+    '<div id="treino-students-list">'+treinoStudentListHTML(ui.treinoSearch||"")+'</div></section>';
   }
   /* aluno selecionado: tudo nesta tela \u00e9 dele */
   var d=ensureDraft();
@@ -6026,6 +6617,7 @@ function viewWorkoutProf(){
     '<div class="muted small-text">'+esc(sel.email)+(sel.goal?" \u00b7 "+esc(sel.goal):"")+' \u00b7 '+
     (mine.length?mine.length+(mine.length===1?" ficha montada":" fichas montadas"):"nenhuma ficha ainda")+'</div></div>'+
     '<button class="btn gold small" data-action="treino-clear-student">Trocar aluno</button></div></section>';
+  html+=treinoRecoveryHTML(true);
   html+='<section style="margin-top:18px"><h3 style="margin-bottom:12px">Fichas de '+esc(sel.name.split(" ")[0])+'</h3>';
   if(mine.length){
     html+='<div class="workout-tabs static" role="tablist" aria-label="Fichas de '+esc(sel.name)+'">'+
@@ -11429,6 +12021,8 @@ document.addEventListener("click",function(ev){
     ui.tab="treino";ui.treinoStudentId=selSt.id;ui.profWorkoutTabId=null;
     ui.workoutPanel=null;ui.scrollTop=true;renderApp();return;
   }
+  if(a==="rescue-scan"){rescueScanAll();return;}
+  if(a==="rescue-deliver"){rescueDeliver(Number(el.getAttribute("data-i")));return;}
   if(a==="recover-orphan-workout"){
     if(!session||session.role!=="professor")return;
     var kind=el.getAttribute("data-kind")==="sessions"?"sessions":"workouts";
@@ -12175,6 +12769,11 @@ document.addEventListener("change",function(ev){
       URL.revokeObjectURL(objUrl);
     };
     img.src=objUrl;return;
+  }
+  if(ev.target.id==="rescue-backup-import"){
+    rescueImportBackup(ev.target.files&&ev.target.files[0]);
+    ev.target.value="";
+    return;
   }
   if(ev.target.id==="backup-import"||ev.target.id==="restore-import"){
     var bf=ev.target.files&&ev.target.files[0]; if(!bf)return;
@@ -15954,17 +16553,25 @@ function secSplit(db,ctx,prevDocs){
   });
   /* registros agrupados por dono */
   var byOwner={};
+  var orphans={};
   SEC_RECORD_KEYS.forEach(function(k){
     var field=SEC_RECORD_OWNER[k];
     (db[k]||[]).forEach(function(rec){
       var owner=rec?rec[field]:null;
-      if(owner==null)return;
+      if(owner==null){
+        /* registro sem dono: professor guarda como órfão para o resgate
+           entregar — antes ele simplesmente sumia na gravação */
+        if(isProf){
+          if(!orphans[k])orphans[k]=[];
+          orphans[k].push(rec);
+        }
+        return;
+      }
       if(!byOwner[owner])byOwner[owner]={};
       if(!byOwner[owner][k])byOwner[owner][k]=[];
       byOwner[owner][k].push(rec);
     });
   });
-  var orphans={};
   Object.keys(byOwner).forEach(function(ownerKey){
     var ownerId=isNaN(Number(ownerKey))?ownerKey:Number(ownerKey);
     if(!writableIds[ownerId]){
@@ -16023,7 +16630,12 @@ function secSplit(db,ctx,prevDocs){
       automations:secClone(db.automations),
       customWorkoutModels:secClone(db.customWorkoutModels||[]),
       resets:secClone(db.resets||[]),
-      orphanRecords:Object.keys(orphans).length?orphans:secClone(prevPd.orphanRecords||{})
+      /* Órfãos recalculados do DB atual, mesmo quando zeram: manter a
+         cópia antiga fazia a ficha já entregue voltar como órfã
+         duplicada na próxima abertura. Se havia órfão no servidor, ele
+         entrou no DB na montagem — zerou aqui, é porque foi entregue
+         ou juntado, não porque sumiu. */
+      orphanRecords:orphans
     };
     var me=usersByLegacy[ctx.legacyId]||{};
     var prevShared=prevDocs["shared/catalog"]||{};
@@ -16624,14 +17236,19 @@ function secReadParts(ctx){
       .limit(500).get().catch(function(){return null;})
   ];
   if(ctx.role==="professor"){
-    jobs.push((ctx.isAdm
-      ?fb.db.collection("users").get()
-      :fb.db.collection("users").where("teacherUid","==",ctx.authUid).get())
-      .catch(function(){return null;}));
-    jobs.push((ctx.isAdm
-      ?fb.db.collection("userdata").get()
-      :fb.db.collection("userdata").where("teacherUid","==",ctx.authUid).get())
-      .catch(function(){return null;}));
+    /* ADM lista tudo; se as regras negarem a listagem completa (conta
+       sem isAdm gravado, por exemplo), cai para a consulta por
+       teacherUid em vez de abrir o app sem aluno nenhum. */
+    var listOrTeacher=function(col){
+      var byTeacher=function(){
+        return fb.db.collection(col).where("teacherUid","==",ctx.authUid)
+          .get().catch(function(){return null;});};
+      return ctx.isAdm
+        ?fb.db.collection(col).get().catch(byTeacher)
+        :byTeacher();
+    };
+    jobs.push(listOrTeacher("users"));
+    jobs.push(listOrTeacher("userdata"));
     jobs.push(docRef("professorData/"+ctx.authUid).get()
       .catch(function(){return null;}));
     jobs.push(docRef("users/"+ctx.authUid).get());
@@ -16701,16 +17318,22 @@ function secReadParts(ctx){
       if(!parts.userdata[uidKey])rescue.push(uidKey);
       if(p&&p.legacyId!=null){
         var legacyKey="legacy-"+p.legacyId;
-        if(legacyKey!==uidKey&&!parts.userdata[legacyKey]&&
-          rescue.indexOf(legacyKey)<0)rescue.push(legacyKey);
+        if(legacyKey!==uidKey&&rescue.indexOf(legacyKey)<0)
+          rescue.push(legacyKey);
       }
     });
     if(!rescue.length)return parts;
     return Promise.all(rescue.map(function(uidKey){
-      return docRef("userdata/"+uidKey).get()
+      var jobs=[];
+      if(!parts.profiles[uidKey])jobs.push(docRef("users/"+uidKey).get()
+        .then(function(s){
+          if(s&&s.exists)parts.profiles[uidKey]=s.data();
+        }).catch(function(){}));
+      if(!parts.userdata[uidKey])jobs.push(docRef("userdata/"+uidKey).get()
         .then(function(s){
           if(s&&s.exists)parts.userdata[uidKey]=s.data();
-        }).catch(function(){});
+        }).catch(function(){}));
+      return Promise.all(jobs);
     })).then(function(){return parts;});
   });
 }
@@ -16756,33 +17379,61 @@ function secClaimPlaceholder(user){
       });
       if(!placeholder)return false;
       var legacyId=placeholder.data.legacyId;
-      return docRef("userdata/"+placeholder.id).get()
-        .catch(function(){return null;})
-        .then(function(udSnap){
-          var profile=secClone(placeholder.data);
-          var userdata=udSnap&&udSnap.exists?secClone(udSnap.data())
-            :{legacyId:legacyId,email:email,teacherUid:profile.teacherUid,
-              teacherLegacyId:profile.teacherLegacyId,noticeKeys:{},records:{}};
-          var writes={};
-          writes["users/"+user.uid]=profile;
-          writes["userdata/"+user.uid]=userdata;
-          return secWriteDocs(writes,[]).then(function(){
-            var jobs=[
-              docRef("users/"+placeholder.id).delete().catch(function(){}),
-              docRef("userdata/"+placeholder.id).delete().catch(function(){})
-            ];
-            jobs.push(fb.db.collection("notifications")
-              .where("toEmail","==",email).get()
-              .then(function(ns){
-                var batch=fb.db.batch(),n=0;
-                ns.forEach(function(d){
-                  batch.update(d.ref,{toUid:user.uid});n++;
-                });
-                return n?batch.commit():null;
-              }).catch(function(){}));
-            return Promise.all(jobs).then(function(){return true;});
+      /* Lê o documento provisório E o definitivo antes de mexer em
+         qualquer coisa. Antes, se a leitura do provisório falhasse
+         (regra negou pelo e-mail gravado diferente, rede), o app
+         gravava um documento vazio no definitivo e APAGAVA o
+         provisório com as fichas dentro — aluno entrava "sem treino"
+         e a ficha sumia do Firebase. Agora: leitura falhou, não
+         resgata e não apaga nada; registros dos dois documentos são
+         juntados sem perder nenhum. */
+      return Promise.all([
+        docRef("userdata/"+placeholder.id).get(),
+        docRef("userdata/"+user.uid).get().catch(function(){return null;})
+      ]).then(function(snaps){
+        var udSnap=snaps[0],ownSnap=snaps[1];
+        var profile=secClone(placeholder.data);
+        var legacyData=udSnap&&udSnap.exists?secClone(udSnap.data()):null;
+        var ownData=ownSnap&&ownSnap.exists?secClone(ownSnap.data()):null;
+        var userdata=legacyData||{legacyId:legacyId,email:email,
+          teacherUid:profile.teacherUid,
+          teacherLegacyId:profile.teacherLegacyId,noticeKeys:{},records:{}};
+        if(ownData&&ownData.records){
+          userdata.records=userdata.records||{};
+          SEC_RECORD_KEYS.forEach(function(k){
+            var have={};
+            (userdata.records[k]||[]).forEach(function(r){
+              if(r&&r.id!=null)have[String(r.id)]=true;});
+            (ownData.records[k]||[]).forEach(function(r){
+              if(r&&r.id!=null&&!have[String(r.id)]){
+                if(!userdata.records[k])userdata.records[k]=[];
+                userdata.records[k].push(r);
+              }
+            });
           });
+          if(!userdata.noticeKeys||!Object.keys(userdata.noticeKeys).length)
+            userdata.noticeKeys=ownData.noticeKeys||{};
+        }
+        var writes={};
+        writes["users/"+user.uid]=profile;
+        writes["userdata/"+user.uid]=userdata;
+        return secWriteDocs(writes,[]).then(function(){
+          var jobs=[
+            docRef("users/"+placeholder.id).delete().catch(function(){}),
+            docRef("userdata/"+placeholder.id).delete().catch(function(){})
+          ];
+          jobs.push(fb.db.collection("notifications")
+            .where("toEmail","==",email).get()
+            .then(function(ns){
+              var batch=fb.db.batch(),n=0;
+              ns.forEach(function(d){
+                batch.update(d.ref,{toUid:user.uid});n++;
+              });
+              return n?batch.commit():null;
+            }).catch(function(){}));
+          return Promise.all(jobs).then(function(){return true;});
         });
+      });
     }).catch(function(){return false;});
 }
 function loadState(user,opts){
@@ -16954,7 +17605,15 @@ function secGuardFichas(changed,deletes){
           if(r&&r.id!=null&&!have[String(r.id)])DB[k].push(secClone(r));
         });
       });
-    }).catch(function(){});
+    }).catch(function(){
+      /* Não deu para reler o documento no servidor (regra negou, rede
+         caiu): NÃO sobrescreve. Gravar a cópia da tela por cima sem
+         conferir era um caminho para a ficha sumir do Firebase. O
+         documento fica como está e o resgate na aba Treino mostra o
+         que há nele. Documento próprio segue gravando. */
+      if(!fb.ctx||path!=="userdata/"+fb.ctx.authUid)
+        delete changed[path];
+    });
   });
   delPaths.forEach(function(path){
     jobs.push(docRef(path).get().then(function(snap){
@@ -16972,7 +17631,10 @@ function secGuardFichas(changed,deletes){
         fb.knownDocs[path]=server;
         secCacheSet(path,server);
       }
-    }).catch(function(){}));
+    }).catch(function(){
+      /* sem reler o documento, não apaga: pode ter ficha lá dentro */
+      deletes=deletes.filter(function(x){return x!==path;});
+    }));
   });
   return Promise.all(jobs).then(function(){
     return {changed:changed,deletes:deletes};});
@@ -17081,6 +17743,14 @@ function startSyncListener(){
       :fb.db.collection("users").where("teacherUid","==",ctx.authUid),function(snap){
       var profiles={};
       if(fb.cache.profiles[ctx.authUid])profiles[ctx.authUid]=fb.cache.profiles[ctx.authUid];
+      /* perfil resgatado direto pelo id (teacherUid vazio/antigo) não
+         volta nesta consulta: mantém o que já estava no cache, senão o
+         cadastro provisório sumia da tela na primeira atualização e as
+         fichas dele viravam órfãs sem nome */
+      if(!ctx.isAdm)Object.keys(fb.cache.profiles).forEach(function(k){
+        var p=fb.cache.profiles[k];
+        if(p&&p.teacherUid!==ctx.authUid)profiles[k]=p;
+      });
       snap.forEach(function(d){profiles[d.id]=d.data();});
       fb.cache.profiles=profiles;
       secMaybeApplyRemote();
