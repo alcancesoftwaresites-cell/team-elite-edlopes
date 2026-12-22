@@ -138,6 +138,8 @@ button{cursor:pointer}
 }
 .workout-tab.active .wt-letter{color:#fff}
 .workout-tab.active .wt-tag{color:var(--gold2)}
+/* na aba Treino do professor as abas A/B/C/D nao ficam fixas: abaixo vem o montador */
+.workout-tabs.static{position:static}
 @media(min-width:760px){
   .workout-tab{min-height:70px}
   .workout-tab .wt-focus{font-size:.86rem}
@@ -1319,6 +1321,7 @@ var ui={
   sim:null, simMode:"completo", tafSim:null,
   gifPickers:{}, gifModalApply:null, newExerciseName:"", newSessionExerciseName:"",
   workoutPanel:null, aiForm:null, pasteStudentId:null, pasteText:"",
+  treinoStudentId:null, treinoSearch:"", profWorkoutTabId:null,
   copySource:"", copyTargetId:null, planDraft:null, planPicker:null,
   modelSearch:"", modelCategory:"todos",
   studentWorkoutTabId:null, studentWorkoutTabAt:0, studentWorkoutTabFor:null,
@@ -3520,6 +3523,7 @@ function openStudentPanel(userId){
   '<div class="row" style="margin-top:10px"><span class="pill gold">'+st.month+' aulas no mês</span>'+
   '<span class="pill">'+st.total+' no total</span><span class="pill red">'+st.absences+' faltas</span>'+
   '<span class="pill green">'+st.makeupsLeft+' reposições</span></div></div>'+
+  '<button class="btn primary block" type="button" data-action="treino-select-student" data-id="'+u.id+'">Montar treino deste aluno</button>'+
   '<form id="form-reset-access" data-id="'+u.id+'">'+
   '<label>Nome do aluno<input name="name" required value="'+esc(u.name)+'"></label>'+
   '<label>E-mail de acesso <small>é o login; para trocar, o aluno cria outra conta</small><input name="email" type="email" readonly value="'+esc(u.email)+'"></label>'+
@@ -4237,9 +4241,7 @@ function aiFormHTML(){
   return '<form id="form-ai-workout" class="workout-tool-panel">'+
     '<div><h3>Gerar treino com IA</h3>'+
     '<p class="muted small-text" style="margin-top:4px">Gerador inteligente do próprio app: ele monta a proposta e você revisa/ajusta antes de enviar ao aluno.</p></div>'+
-    '<label>Aluno<select data-ai-field="studentId">'+list.map(function(s){
-      return '<option value="'+s.id+'"'+(String(f.studentId)===String(s.id)?" selected":"")+'>'+esc(s.name)+'</option>';
-    }).join("")+'</select></label>'+
+    '<p class="muted small-text">Aluno: <strong>'+esc((userById(f.studentId)||{}).name||"")+'</strong> — para gerar para outro aluno, troque o aluno no topo da aba Treino.</p>'+
     '<div id="ai-student-context">'+studentContextHTML(f.studentId)+'</div>'+
     '<div class="grid3">'+
     aiSelectHTML("objective","Objetivo",Object.keys(AI_OBJECTIVES).map(function(k){return [k,AI_OBJECTIVES[k]];}),f.objective)+
@@ -4284,9 +4286,7 @@ function pastePanelHTML(){
   if(!userById(ui.pasteStudentId))ui.pasteStudentId=d.studentId||(list.length?list[0].id:"");
   return '<form id="form-paste-workout" class="workout-tool-panel">'+
     '<div><h3>Colar treino</h3><p class="muted small-text" style="margin-top:4px">Cole o treino em texto que o app interpreta, casa cada exercício com o catálogo e o GIF, e monta as sessões para você revisar.</p></div>'+
-    '<label>Aluno<select id="paste-student">'+list.map(function(s){
-      return '<option value="'+s.id+'"'+(String(ui.pasteStudentId)===String(s.id)?" selected":"")+'>'+esc(s.name)+'</option>';
-    }).join("")+'</select></label>'+
+    '<p class="muted small-text">Aluno: <strong>'+esc((userById(ui.pasteStudentId)||{}).name||"")+'</strong> — para colar para outro aluno, troque o aluno no topo da aba Treino.</p>'+
     '<label>Treino em texto<textarea id="paste-workout-text" class="paste-area" placeholder="Treino A - Peito e tríceps&#10;Supino reto 4x10 descanso 90s&#10;Crucifixo 3x12&#10;Tríceps pulley 3x12&#10;&#10;Treino B - Costas e bíceps&#10;Puxada frontal 4x10&#10;Remada baixa 3x12&#10;Rosca direta 3x12">'+esc(ui.pasteText||"")+'</textarea></label>'+
     '<button class="btn primary block" type="submit">Interpretar e gerar sessões</button></form>';
 }
@@ -4310,9 +4310,7 @@ function copyPanelHTML(){
       '<label>Treino para copiar<select id="copy-source">'+options.map(function(o){
         return '<option value="'+esc(o[0])+'"'+(ui.copySource===o[0]?" selected":"")+'>'+esc(o[1])+'</option>';
       }).join("")+'</select></label>'+
-      '<label>Copiar para o aluno<select id="copy-target">'+list.map(function(s){
-        return '<option value="'+s.id+'"'+(String(ui.copyTargetId)===String(s.id)?" selected":"")+'>'+esc(s.name)+'</option>';
-      }).join("")+'</select></label>'+
+      '<p class="muted small-text">Copiar para: <strong>'+esc((userById(ui.copyTargetId)||{}).name||"")+'</strong> (o aluno selecionado no topo da aba Treino).</p>'+
       '<button class="btn primary block" type="submit">Copiar e revisar</button>'
       :'<div class="empty"><strong>Nenhum treino para copiar ainda</strong>Monte uma ficha, gere com IA ou cole um treino primeiro.</div>')+
     '</form>';
@@ -4333,7 +4331,7 @@ function sessionsCardHTML(){
   if(hasStudents&&ui.workoutPanel==="ia")html+=aiFormHTML();
   else if(hasStudents&&ui.workoutPanel==="colar")html+=pastePanelHTML();
   else if(hasStudents&&ui.workoutPanel==="copiar")html+=copyPanelHTML();
-  if(plan&&plan.sessions.length){
+  if(plan&&plan.sessions.length&&String(plan.studentId)===String(ui.treinoStudentId)){
     var st=userById(plan.studentId);
     html+='<div class="session-summary-list">'+plan.sessions.map(function(s,i){
       return '<button class="session-summary" data-action="plan-scroll" data-i="'+i+'"><span class="grow">'+
@@ -5268,34 +5266,137 @@ function savePlanDraft(){
     "O professor montou "+workouts.length+" sessão(ões) para você: "+
     workouts.map(function(w){return w.title;}).join(" · ")+".");
   ui.planDraft=null;ui.workoutPanel=null;
+  ui.treinoStudentId=plan.studentId;
+  ui.profWorkoutTabId=workouts.length?workouts[0].id:null;
   toast(workouts.length+" sessão(ões) salvas para "+student.name+" e aluno avisado.");
   renderApp();
   return true;
 }
 
+/* ---- aba Treino do professor: primeiro escolhe o aluno, depois monta
+   o treino dentro dele. Sem aluno selecionado nao aparece ficha de
+   ninguem empilhada; com aluno, so as fichas dele em abas A/B/C/D e o
+   montador (manual, IA, colar, copiar) apontando para ele. A lista
+   detalhada de cargas que o aluno registra nao polui esta tela: o
+   registro continua no app do aluno e na evolucao. ---- */
+function treinoStudentListHTML(q){
+  var all=students().slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),"pt-BR");});
+  var needle=foldName(q||"");
+  var list=needle?all.filter(function(s){
+    return foldName(s.name+" "+(s.email||"")+" "+(s.whats||"")).indexOf(needle)>=0;
+  }):all;
+  if(!list.length)
+    return '<div class="empty"><strong>Nenhum aluno encontrado</strong>Nada com \u201c'+esc(q)+'\u201d. Confira a busca ou cadastre o aluno.</div>';
+  return '<div class="list-rows">'+list.map(function(s){
+    var n=DB.workouts.filter(function(w){return w.studentId===s.id;}).length;
+    return '<button class="student-row" data-action="treino-select-student" data-id="'+s.id+'" aria-label="Montar treino de '+esc(s.name)+'">'+
+      '<span class="feed-avatar" aria-hidden="true">'+esc(String(s.name||"?").trim().charAt(0).toUpperCase()||"?")+'</span>'+
+      '<span class="grow"><strong>'+esc(s.name)+'</strong>'+
+      '<span class="muted small-text">'+esc(s.email)+(s.goal?" \u00b7 "+esc(s.goal):"")+'</span></span>'+
+      (n?'<span class="pill gold">'+n+(n===1?" ficha":" fichas")+'</span>':'<span class="pill">Sem treino</span>')+
+      '<span class="student-chevron" aria-hidden="true">\u203a</span></button>';
+  }).join("")+'</div>';
+}
+function profFichaHTML(w,s){
+  var modelInfo=w.model?workoutModelInfo(w.model):null;
+  return '<section class="card" role="tabpanel" aria-label="'+esc(w.title)+'">'+
+  '<div class="row"><div class="grow"><h3>'+esc(w.title)+'</h3>'+
+  '<div class="muted small-text">'+w.freq+'x por semana \u00b7 '+w.exercises.length+' exerc\u00edcios'+
+  (modelInfo?' \u00b7 '+esc(modelInfo.name):w.source==="texto"?' \u00b7 treino colado':w.source==="copia"?' \u00b7 c\u00f3pia':"")+'</div>'+
+  (w.note?'<p class="muted small-text" style="margin-top:5px">'+esc(w.note)+'</p>':"")+'</div></div>'+
+  '<div class="list-rows" style="margin-top:14px">'+w.exercises.map(function(ex,i){
+    var extra=[];
+    if(ex.sets&&ex.reps)extra.push(ex.sets+"x"+ex.reps);
+    if(ex.load)extra.push("carga "+ex.load);
+    if(ex.rest)extra.push("descanso "+ex.rest);
+    if(ex.technique)extra.push(ex.technique);
+    if(ex.cadence)extra.push("cad\u00eancia "+ex.cadence);
+    if(ex.rir!==undefined&&ex.rir!==null&&String(ex.rir)!=="")extra.push("RIR "+ex.rir);
+    if(ex.supersetType&&supersetLabel(ex.supersetType))extra.push(supersetLabel(ex.supersetType));
+    return '<div class="list-row"><div class="grow"><strong>'+(i+1)+'. '+esc(ex.name)+'</strong>'+
+    (extra.length?'<div class="muted small-text">'+esc(extra.join(" \u00b7 "))+'</div>':"")+
+    (ex.note?'<p class="muted small-text" style="margin-top:4px">'+esc(ex.note)+'</p>':"")+
+    '</div></div>';
+  }).join("")+'</div>'+
+  '<div class="row" style="margin-top:14px">'+
+  '<button class="btn primary small" data-action="workout-edit" data-id="'+w.id+'">Editar ficha</button>'+
+  '<button class="btn gold small" data-action="copy-saved-workout" data-id="'+w.id+'">Copiar treino</button>'+
+  (s&&s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(s.whats,"Ol\u00e1, "+s.name.split(" ")[0]+"! Seu treino j\u00e1 est\u00e1 no app: "+w.title)+'">Avisar no WhatsApp</a>':"")+
+  '<button class="btn danger small" data-action="workout-delete" data-id="'+w.id+'">Excluir ficha</button></div></section>';
+}
 function viewWorkoutProf(){
-  var d=ensureDraft(), list=students();
-  var totalEx=groupNames().reduce(function(s,g){return s+groupCount(g);},0);
-  var html=head("Montar treino","Gere com IA, cole um treino em texto, copie um treino pronto ou monte manualmente por grupo muscular — sempre com GIF do movimento.");
+  var list=students();
+  var html=head("Treinos","Escolha o aluno e monte o treino dentro dele \u2014 fichas A, B, C e D s\u00f3 dele, sem misturar com os outros alunos.");
   if(!list.length){
-    return html+sessionsCardHTML()+
-    '<div class="empty" style="margin-top:14px"><strong>Cadastre um aluno primeiro</strong>Depois você gera, cola, copia ou monta a ficha dele aqui.</div>'+
+    return html+'<div class="empty" style="margin-top:14px"><strong>Cadastre um aluno primeiro</strong>Depois voc\u00ea monta a ficha dele aqui, dentro do aluno.</div>'+
     '<button class="btn primary block" style="margin-top:14px" data-action="open-register-student">+ Cadastrar aluno</button>'+
     '<section class="card" style="margin-top:14px">'+newExerciseFormHTML(false)+'</section>';
   }
-  html+='<section class="card stack"><div class="grid3">'+
-    '<label>Aluno<select id="draft-student">'+list.map(function(s){
-      return '<option value="'+s.id+'"'+(String(d.studentId)===String(s.id)?" selected":"")+'>'+esc(s.name)+'</option>';}).join("")+'</select></label>'+
-    '<label>Nome da ficha<input id="draft-title" value="'+esc(d.title)+'" placeholder="Treino A — Peito e tríceps"></label>'+
-    '<label>Frequência na semana<select id="draft-freq">'+[2,3,4,5,6].map(function(f){
+  var sel=userById(ui.treinoStudentId);
+  if(!sel||sel.role!=="aluno"){
+    ui.treinoStudentId=null;
+    return html+
+    '<section class="card stack"><div><h3>Para qual aluno?</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Toque no aluno para ver e montar as fichas dele. As fichas dos outros alunos n\u00e3o aparecem aqui.</p></div>'+
+    '<div class="row"><input id="treino-student-search" type="search" placeholder="Buscar aluno por nome, e-mail ou WhatsApp" value="'+esc(ui.treinoSearch||"")+'" aria-label="Buscar aluno" style="flex:1 1 210px;min-width:0">'+
+    '<button class="btn primary" data-action="open-register-student">+ Cadastrar aluno</button></div>'+
+    '<div id="treino-students-list">'+treinoStudentListHTML(ui.treinoSearch||"")+'</div></section>';
+  }
+  /* aluno selecionado: tudo nesta tela \u00e9 dele */
+  var d=ensureDraft();
+  if(d.editingId){
+    var editingW=DB.workouts.filter(function(w){return String(w.id)===String(d.editingId);})[0];
+    if(!editingW||editingW.studentId!==sel.id){ui.draft=null;d=ensureDraft();}
+  }
+  d.studentId=sel.id;
+  var af=ensureAiForm();
+  if(String(af.studentId)!==String(sel.id)){af.studentId=sel.id;af.objective=objectiveFromStudent(sel.id);}
+  ui.pasteStudentId=sel.id; ui.copyTargetId=sel.id;
+  var totalEx=groupNames().reduce(function(s,g){return s+groupCount(g);},0);
+  var mine=sortStudentWorkouts(DB.workouts.filter(function(w){return w.studentId===sel.id;}));
+  var active=mine.filter(function(w){return String(w.id)===String(ui.profWorkoutTabId);})[0]||mine[0]||null;
+  if(active)ui.profWorkoutTabId=active.id;
+  html+='<section class="card"><div class="row">'+
+    '<span class="feed-avatar" aria-hidden="true">'+esc(String(sel.name||"?").trim().charAt(0).toUpperCase()||"?")+'</span>'+
+    '<div class="grow"><h3>'+esc(sel.name)+'</h3>'+
+    '<div class="muted small-text">'+esc(sel.email)+(sel.goal?" \u00b7 "+esc(sel.goal):"")+' \u00b7 '+
+    (mine.length?mine.length+(mine.length===1?" ficha montada":" fichas montadas"):"nenhuma ficha ainda")+'</div></div>'+
+    '<button class="btn gold small" data-action="treino-clear-student">Trocar aluno</button></div></section>';
+  html+='<section style="margin-top:18px"><h3 style="margin-bottom:12px">Fichas de '+esc(sel.name.split(" ")[0])+'</h3>';
+  if(mine.length){
+    html+='<div class="workout-tabs static" role="tablist" aria-label="Fichas de '+esc(sel.name)+'">'+
+    mine.map(function(w,i){
+      var info=workoutTabInfo(w,i), isActive=active&&w.id===active.id;
+      return '<button type="button" role="tab" aria-selected="'+(isActive?"true":"false")+'"'+
+      ' aria-label="Treino '+esc(info.letter)+(info.focus?" \u2014 "+esc(info.focus):"")+'"'+
+      ' title="'+esc(w.title)+'" class="workout-tab'+(isActive?" active":"")+'"'+
+      ' data-action="prof-workout-tab" data-id="'+w.id+'">'+
+      '<span class="wt-letter">'+esc(info.letter)+'</span>'+
+      (info.focus?'<span class="wt-focus">'+esc(info.focus)+'</span>':"")+'</button>';
+    }).join("")+'</div>'+profFichaHTML(active,sel);
+  }else{
+    html+='<div class="empty"><strong>Nenhuma ficha para '+esc(sel.name.split(" ")[0])+' ainda</strong>Monte a primeira logo abaixo \u2014 manual, com IA, colando um texto ou copiando de outro aluno.</div>';
+  }
+  html+='</section>';
+  if(ui.planDraft&&ui.planDraft.sessions.length&&String(ui.planDraft.studentId)!==String(sel.id)){
+    var planStudent=userById(ui.planDraft.studentId);
+    html+='<div class="warn" style="margin-top:14px"><strong>Pr\u00e9via em revis\u00e3o para '+(planStudent?esc(planStudent.name):"outro aluno")+'.</strong> '+
+    'Ela continua guardada \u2014 abra aquele aluno para revisar e salvar. '+
+    (planStudent?'<button class="btn gold small" data-action="treino-select-student" data-id="'+planStudent.id+'">Abrir '+esc(planStudent.name.split(" ")[0])+'</button>':"")+'</div>';
+  }
+  html+='<section style="margin-top:22px"><h3 style="margin-bottom:4px">Montar treino para '+esc(sel.name.split(" ")[0])+'</h3>'+
+  '<p class="muted small-text">Gere com IA, cole um treino em texto, copie de outro aluno ou monte manualmente por grupo muscular \u2014 sempre com GIF do movimento.</p></section>';
+  html+='<section class="card stack" style="margin-top:12px"><div class="grid2">'+
+    '<label>Nome da ficha<input id="draft-title" value="'+esc(d.title)+'" placeholder="Treino A \u2014 Peito e tr\u00edceps"></label>'+
+    '<label>Frequ\u00eancia na semana<select id="draft-freq">'+[2,3,4,5,6].map(function(f){
       return '<option value="'+f+'"'+(Number(d.freq)===f?" selected":"")+'>'+f+'x por semana</option>';}).join("")+'</select></label>'+
     '</div></section>';
-  html+=sessionsCardHTML()+planReviewHTML();
+  html+=sessionsCardHTML()+(ui.planDraft&&String(ui.planDraft.studentId)===String(sel.id)?planReviewHTML():"");
   html+='<section class="card" id="manual-session-builder" style="margin-top:14px"><h3 style="margin-bottom:4px">Nova sessão manual · exercícios por grupo muscular</h3>'+
     '<p class="muted small-text" style="margin-bottom:12px">'+totalEx+' exercícios no total, contando os que você criar. Toque em um grupo e depois no nome para adicionar à ficha — ou crie um exercício novo logo abaixo.</p>'+
     newExerciseFormHTML(true)+
     '<div id="group-catalog">'+groupCatalogHTML()+'</div></section>';
-  html+='<section class="card" id="manual-draft" style="margin-top:14px"><h3 style="margin-bottom:12px">Ficha em montagem · '+d.exercises.length+' exercícios</h3>';
+  html+='<section class="card" id="manual-draft" style="margin-top:14px"><h3 style="margin-bottom:12px">'+(d.editingId?"Editando ficha":"Ficha em montagem")+' · '+d.exercises.length+' exercícios</h3>';
   if(d.exercises.length){
     html+='<datalist id="technique-list">'+TECHNIQUES.map(function(t){return '<option value="'+esc(t)+'"></option>';}).join("")+'</datalist>';
     html+='<div class="stack">'+d.exercises.map(function(ex,i){
@@ -5357,50 +5458,21 @@ function viewWorkoutProf(){
   } else {
     html+='<div class="empty"><strong>Nenhum exercício na ficha ainda</strong>Escolha um grupo muscular acima e toque nos exercícios.</div>';
   }
-  html+='<button class="btn primary block" style="margin-top:14px" data-action="draft-save">Salvar ficha e avisar o aluno</button></section>';
+  html+='<button class="btn primary block" style="margin-top:14px" data-action="draft-save">'+(d.editingId?"Salvar alterações e avisar o aluno":"Salvar ficha e avisar o aluno")+'</button>'+
+    (d.editingId?'<button class="btn block" style="margin-top:10px" data-action="draft-cancel-edit">Cancelar edição</button>':"")+'</section>';
 
   var allExNames=[]; groupNames().forEach(function(g){groupBuiltins(g).forEach(function(n){allExNames.push(n);});});
   customOf("musculacao").forEach(function(x){allExNames.push(x.name);});
-  html+='<section class="card stack" style="margin-top:14px"><div><h3>Definir carga para o aluno</h3>'+
-    '<p class="muted small-text" style="margin-top:4px">Você define a carga e o aluno vê na ficha dele. O aluno também pode registrar a carga que usou.</p></div>'+
-    '<form id="form-prof-load"><div class="grid3">'+
-    '<label>Aluno<select name="studentId">'+list.map(function(s){
-      return '<option value="'+s.id+'">'+esc(s.name)+'</option>';}).join("")+'</select></label>'+
-    '<label>Exercício<input name="exercise" list="all-exercises" required placeholder="Ex.: Supino reto com barra"></label>'+
+  html+='<section class="card stack" style="margin-top:14px"><div><h3>Definir carga para '+esc(sel.name.split(" ")[0])+'</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Voc\u00ea define a carga e o aluno v\u00ea na ficha dele. Tamb\u00e9m d\u00e1 para definir a carga dentro de cada exerc\u00edcio ao montar ou editar a ficha.</p></div>'+
+    '<form id="form-prof-load"><input type="hidden" name="studentId" value="'+sel.id+'"><div class="grid2">'+
+    '<label>Exerc\u00edcio<input name="exercise" list="all-exercises" required placeholder="Ex.: Supino reto com barra"></label>'+
     '<label>Carga (kg)<input name="load" type="number" min="0" step="0.5" required placeholder="60"></label></div>'+
     '<datalist id="all-exercises">'+allExNames.map(function(n){return '<option value="'+esc(n)+'"></option>';}).join("")+'</datalist>'+
-    '<div class="grid2"><label>Séries<input name="sets" type="number" min="1" placeholder="4"></label>'+
-    '<label>Repetições<input name="reps" placeholder="12"></label></div>'+
-    '<button class="btn gold block" type="submit">Definir carga e avisar o aluno</button></form>'+
-    (DB.loads.length?'<div class="list-rows">'+DB.loads.slice(-8).reverse().map(function(l){
-      var ls=userById(l.studentId);
-      return '<div class="list-row"><div class="grow"><strong>'+esc(ls?ls.name:"Aluno")+' · '+esc(l.exercise)+' · '+esc(l.load)+' kg</strong>'+
-      '<div class="muted small-text">'+fmtDate(l.date)+' · '+(l.by==="professor"?"definida por você":"registrada pelo aluno")+'</div></div>'+
-      '<button class="btn danger small" data-action="load-delete" data-id="'+l.id+'">Excluir</button></div>';
-    }).join("")+'</div>':"")+'</section>';
-  html+='<section style="margin-top:22px"><h3 style="margin-bottom:12px">Fichas montadas</h3>';
-  if(DB.workouts.length){
-    html+='<div class="cards cols2">'+DB.workouts.map(function(w){
-      var s=userById(w.studentId), modelInfo=w.model?workoutModelInfo(w.model):null;
-      return '<article class="card"><div class="row"><div class="grow"><strong>'+esc(w.title)+'</strong>'+
-      '<div class="muted small-text">'+esc(s?s.name:"Aluno")+' · '+w.freq+'x por semana · '+w.exercises.length+' exercícios'+
-      (modelInfo?' · '+esc(modelInfo.name):w.source==="texto"?' · treino colado':w.source==="copia"?' · cópia':"")+'</div></div></div>'+
-      '<p class="muted small-text" style="margin:10px 0">'+esc(w.exercises.map(function(e){
-        var extra=[];
-        if(e.sets&&e.reps)extra.push(e.sets+"x"+e.reps);
-        if(e.rest)extra.push("descanso "+e.rest);
-        if(e.technique)extra.push(e.technique);
-        if(e.cadence)extra.push("cadência "+e.cadence);
-        if(e.rir!==undefined&&e.rir!==null&&String(e.rir)!=="")extra.push("RIR "+e.rir);
-        if(e.supersetType&&supersetLabel(e.supersetType))extra.push(supersetLabel(e.supersetType));
-        return e.name+(extra.length?" ("+extra.join(", ")+")":"");
-      }).join(" · "))+'</p>'+
-      '<div class="row"><button class="btn gold small" data-action="copy-saved-workout" data-id="'+w.id+'">Copiar treino</button>'+
-      (s&&s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+whatsLink(s.whats,"Olá, "+s.name.split(" ")[0]+"! Seu treino novo já está no app: "+w.title)+'"">Avisar no WhatsApp</a>':"")+
-      '<button class="btn danger small" data-action="workout-delete" data-id="'+w.id+'">Excluir ficha</button></div></article>';
-    }).join("")+'</div>';
-  } else html+='<div class="empty"><strong>Nenhuma ficha salva ainda</strong>Monte a primeira ficha acima.</div>';
-  return html+'</section>';
+    '<div class="grid2"><label>S\u00e9ries<input name="sets" type="number" min="1" placeholder="4"></label>'+
+    '<label>Repeti\u00e7\u00f5es<input name="reps" placeholder="12"></label></div>'+
+    '<button class="btn gold block" type="submit">Definir carga e avisar o aluno</button></form></section>';
+  return html;
 }
 
 /* ---- fichas do aluno em abas (Treino A, B, C, D...) ----
@@ -7370,11 +7442,37 @@ document.addEventListener("click",function(ev){
     });
     return;
   }
+  if(a==="treino-select-student"){
+    var selSt=userById(idv); if(!selSt||selSt.role!=="aluno")return;
+    closeModal();
+    ui.tab="treino";ui.treinoStudentId=selSt.id;ui.profWorkoutTabId=null;
+    ui.workoutPanel=null;ui.scrollTop=true;renderApp();return;
+  }
+  if(a==="treino-clear-student"){
+    ui.treinoStudentId=null;ui.profWorkoutTabId=null;ui.workoutPanel=null;
+    ui.scrollTop=true;renderApp();return;
+  }
+  if(a==="prof-workout-tab"){ui.profWorkoutTabId=idv;renderApp();return;}
+  if(a==="workout-edit"){
+    var ew0=DB.workouts.filter(function(w){return w.id===idv;})[0];if(!ew0)return;
+    ui.treinoStudentId=ew0.studentId;ui.profWorkoutTabId=ew0.id;
+    ui.draft={studentId:ew0.studentId,title:ew0.title,freq:ew0.freq,
+      exercises:JSON.parse(JSON.stringify(ew0.exercises||[])),editingId:ew0.id};
+    ui.workoutPanel=null;renderApp();scrollToId("manual-draft");
+    toast("Editando \u201c"+ew0.title+"\u201d \u2014 ajuste os exerc\u00edcios e salve.");
+    return;
+  }
+  if(a==="draft-cancel-edit"){
+    ui.draft=null;renderApp();
+    toast("Edi\u00e7\u00e3o cancelada. A ficha continua como estava.");return;
+  }
   if(a==="copy-saved-workout"){
     var savedW=DB.workouts.filter(function(w){return w.id===idv;})[0];if(!savedW)return;
-    syncDraft();ui.copySource="workout:"+savedW.id;ui.copyTargetId=savedW.studentId;
-    ui.workoutPanel="copiar";ui.scrollTop=true;renderApp();scrollToId("sessions-card");
-    toast("Escolha para qual aluno copiar “"+savedW.title+"”.");
+    syncDraft();ui.copySource="workout:"+savedW.id;
+    ui.copyTargetId=ui.treinoStudentId||savedW.studentId;
+    ui.workoutPanel="copiar";renderApp();scrollToId("sessions-card");
+    var copyTo=userById(ui.copyTargetId);
+    toast("Revise a c\u00f3pia de \u201c"+savedW.title+"\u201d para "+(copyTo?copyTo.name:"o aluno")+" e salve.");
     return;
   }
   if(a==="plan-regenerate"){
@@ -7532,15 +7630,29 @@ document.addEventListener("click",function(ev){
         toast("No "+vname+" de "+vex.name+", selecione exatamente "+vneed+(vneed===1?" exercício adicional.":" exercícios adicionais."));return;
       }
     }
+    if(dr.editingId){
+      var ew=DB.workouts.filter(function(x){return String(x.id)===String(dr.editingId);})[0];
+      if(ew){
+        ew.title=dr.title;ew.freq=dr.freq;
+        ew.exercises=JSON.parse(JSON.stringify(dr.exercises));
+        notify(ew.studentId,"Seu treino foi atualizado","O professor atualizou a ficha \u201c"+ew.title+"\u201d para voc\u00ea.");
+        ui.treinoStudentId=ew.studentId;ui.profWorkoutTabId=ew.id;
+        ui.draft=null;toast("Ficha atualizada e aluno avisado.");renderApp();return;
+      }
+    }
     var w={id:id(),studentId:dr.studentId,title:dr.title,freq:dr.freq,
       exercises:dr.exercises.slice(),created:new Date().toISOString()};
     DB.workouts.unshift(w);
     notify(dr.studentId,"Você tem treino novo!","O professor montou a ficha “"+w.title+"” para você.");
+    ui.treinoStudentId=dr.studentId;ui.profWorkoutTabId=w.id;
     ui.draft=null;toast("Ficha salva e aluno avisado.");renderApp();return;
   }
   if(a==="workout-delete"){
     askConfirm("Excluir ficha","A ficha sai do app do aluno.","Excluir",function(){
-      DB.workouts=DB.workouts.filter(function(x){return x.id!==idv;});toast("Ficha excluída.");renderApp();});
+      DB.workouts=DB.workouts.filter(function(x){return x.id!==idv;});
+      if(String(ui.profWorkoutTabId)===String(idv))ui.profWorkoutTabId=null;
+      if(ui.draft&&String(ui.draft.editingId)===String(idv))ui.draft=null;
+      toast("Ficha excluída.");renderApp();});
     return;
   }
   if(a==="student-workout-tab"){
@@ -7813,6 +7925,10 @@ document.addEventListener("input",function(ev){
   if(ev.target.id==="students-search"){
     ui.studentSearch=ev.target.value;
     var sl=$("#students-list"); if(sl)sl.innerHTML=studentsListHTML(ui.studentSearch);
+  }
+  if(ev.target.id==="treino-student-search"){
+    ui.treinoSearch=ev.target.value;
+    var tsl=$("#treino-students-list"); if(tsl)tsl.innerHTML=treinoStudentListHTML(ui.treinoSearch);
   }
   if(ev.target.id==="group-search"){
     syncDraft();ui.groupSearch=ev.target.value;
