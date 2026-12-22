@@ -967,6 +967,13 @@ body.intro-open{overflow:hidden}
 .intro-fallback img{width:min(62vw,300px);aspect-ratio:1;object-fit:cover;border-radius:28px;border:1px solid rgba(244,212,136,.5);box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .intro-fallback strong{display:block;margin-top:16px;font-family:"Barlow Condensed","Barlow",sans-serif;font-size:1.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--gold2)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+/* contrato com assinatura digital */
+.contrato-doc{background:#fff;color:#1c1c22;border-radius:14px;padding:22px 20px;line-height:1.55;font-size:.98rem;white-space:pre-wrap;word-break:break-word}
+.contrato-doc h3{color:#1c1c22;text-align:center;margin-bottom:14px}
+.contrato-sig-img{display:block;max-width:320px;width:100%;height:auto;background:#fff;border-radius:10px;border:1px solid var(--line)}
+#contrato-sig-canvas{display:block;width:100%;height:190px;background:#fff;border-radius:12px;border:2px dashed rgba(224,170,78,.65);touch-action:none;cursor:crosshair}
+.contrato-plan{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
+.contrato-plan input{width:22px;height:22px;flex:none;accent-color:var(--red);margin-top:2px}
 /* fiscal: comprovante/relatório imprimível (só professor) */
 #fiscal-print-area{display:none}
 @media print{body.fiscal-printing>*{display:none!important}body.fiscal-printing>#fiscal-print-area{display:block!important}}
@@ -1311,7 +1318,7 @@ var DB={
   charges:[], assessments:[], notifications:[], feedbacks:[], resets:[], loads:[],
   meals:[], bodyScans:[], workoutLogs:[], workoutStarts:[], onlineSessions:[], feedPosts:[], tafResults:[],
   simResults:[], simSeen:[], pushTokens:[], concursosExtra:[], customExercises:[], customWorkoutModels:[],
-  checkins:[], exerciseDone:[],
+  checkins:[], exerciseDone:[], contracts:[], contractTemplate:null,
   engagement:{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""},
   automations:{settings:{},sent:{},studentNotices:{},profNotices:{}},
   fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],checklist:{},declaracaoChecklist:{}}
@@ -3663,6 +3670,7 @@ function renderApp(){
   if(ui.tab==="alimentacao")updateFoodPreview();
   if(typeof scanGifImages==="function")scanGifImages();
   maybeShowInstallBanner();
+  if(typeof contratoInitCanvas==="function")contratoInitCanvas();
   scheduleSave();
 }
 /* elementos orbitando a cena (haltere, chama e anel de luz), como os
@@ -3792,6 +3800,7 @@ function viewHome(){
       shortcut("presenca","Dar presença","Marcar presença, falta e reposição")+
       shortcut("treino","Montar treino","Gerar com IA, colar, copiar ou montar com GIF")+
       shortcut("financeiro","Financeiro","Planos, cobranças, baixa e ganhos")+
+      '<button class="card menu-item" data-action="contrato-open-prof"><span class="mi">'+ICONS.fiscal+'</span><span><strong>Contratos</strong><span>'+(typeof contratoResumoProf==="function"?esc(contratoResumoProf()):"Enviar contrato com assinatura digital")+'</span></span></button>'+
       shortcut("fiscal","Fiscal · CNPJ técnico","Notas fiscais, impostos do mês e declaração — só você vê")+
       shortcut("alimentacao","Alimentação","Rotina alimentar e calorias dos alunos")+
       shortcut("scan","Análise corporal","Foto, escaneamento e avaliação estimada")+
@@ -3822,6 +3831,7 @@ function viewHome(){
     dueNoticeHTML()+'</section>';
   return homeHeroHTML(greeting()+", "+session.name.split(" ")[0],"Seu treino, sua presença e sua agenda em um só lugar.")+
   weatherCardHTML()+
+  (typeof contratoStudentBannerHTML==="function"?contratoStudentBannerHTML():"")+
   (hasNew?'<div class="ok" style="margin-bottom:14px"><strong>Você tem treino novo!</strong> Confira nas abas Treino, Tabata e Funcional.</div>':"")+
   (autoUnread?'<div class="warn" style="margin-bottom:14px"><strong>'+autoUnread+(autoUnread===1?' aviso novo':' avisos novos')+' para você.</strong> Vencimento, reposição ou avaliação — confira no sino. <button class="btn gold small" data-action="open-notifications">Ver avisos</button></div>':"")+
   '<div class="stat-grid">'+
@@ -3982,6 +3992,7 @@ function openStudentPanel(userId){
   '<span class="pill">'+st.total+' no total</span><span class="pill red">'+st.absences+' faltas</span>'+
   '<span class="pill green">'+st.makeupsLeft+' reposições</span></div></div>'+
   '<button class="btn primary block" type="button" data-action="treino-select-student" data-id="'+u.id+'">Montar treino deste aluno</button>'+
+  (typeof contratoStudentPanelHTML==="function"?contratoStudentPanelHTML(u):"")+
   '<div class="auto-msg">'+esc(autoReportText(u))+'</div>'+
   (u.whats?'<a class="btn whats block" target="_blank" rel="noopener" href="'+whatsLink(u.whats,autoReportText(u))+'">Enviar relatório no WhatsApp</a>':"")+
   '<button class="btn gold block" type="button" data-action="report-copy" data-id="'+u.id+'">Copiar relatório do aluno</button>'+
@@ -6606,6 +6617,8 @@ function viewMais(){
   if(ui.maisView==="online"){ui.tab="online";return viewOnline();}
   if(ui.maisView==="avaliacao") return backHead("Avaliação física")+viewAssessmentBodyOnly();
   if(ui.maisView==="alunos"&&session.role==="professor") return viewStudents();
+  if(ui.maisView==="contratos"&&session.role==="professor") return viewContratosProf();
+  if(ui.maisView==="contrato"&&session.role==="aluno") return viewContratoAluno();
   if(ui.maisView==="automacoes"&&session.role==="professor") return viewAutomacoes();
   if(ui.maisView==="adm"&&session.role==="professor") return viewAdm();
   if(ui.maisView==="notificacoes") return viewNotifications();
@@ -6620,6 +6633,7 @@ function viewMais(){
   if(session.role==="professor"){
     items+=menuItem("mais-alunos",ICONS.alunos,"Alunos",students().length+" cadastrado(s): abrir, redefinir senha, apagar");
     items+=menuItem("fiscal-open",ICONS.fiscal,"Fiscal · CNPJ técnico",(fiscalPendencias().semNota?fiscalPendencias().semNota+" recebimento(s) sem nota · ":"")+"notas fiscais, impostos do mês, despesas e declaração anual");
+    items+=menuItem("contrato-open-prof",ICONS.fiscal,"Contratos",contratoResumoProf());
     items+=menuItem("mais-automacoes",ICONS.automacoes,"Automações",(autoQueue().length?autoQueue().length+" para enviar hoje · ":"")+"cobrança, falta, treino e aniversário com mensagem pronta");
     items+=menuItem("mais-taf",ICONS.taf,"TAF","Índices, planilha e simulados de Porto Alegre e região");
     items+=menuItem("mais-concursos",ICONS.concursos,"Concursos","Porto Alegre e região: todos, com simulado de cada um");
@@ -6649,6 +6663,7 @@ function viewMais(){
     items+=menuItem("mais-evolucao",ICONS.evolucao,"Evolução e gráficos","Carga, volume e esforço por treino");
     items+=menuItem("mais-online",ICONS.online,"Personal online","Aula por videochamada");
     items+=menuItem("mais-avaliacao",ICONS.avaliacao,"Minha avaliação","Gordura corporal e macros");
+    items+=menuItem("contrato-open-aluno",ICONS.fiscal,"Meu contrato",contratoResumoAluno());
     items+=menuItem("mais-notificacoes",ICONS.sino,"Notificações","Treinos novos e avisos do professor");
     items+=menuItem("mais-push",ICONS.sino,"Notificações push","Ativar o aviso no celular, mesmo com o app fechado");
     items+=menuItem("install-open",ICONS.instalar,"Instalar o app no celular","Deixar o Team Elite na tela inicial");
@@ -11932,6 +11947,7 @@ function viewAutomacoes(){
     '<p class="muted small-text" style="margin-top:4px">O app monta sozinho a fila do dia com os dados reais dos alunos e a mensagem pronta de cada um. Tu toca em <strong>Enviar no WhatsApp</strong>, confirma o envio no teu WhatsApp e depois em <strong>Marcar como avisado</strong> para não repetir no mesmo ciclo. O aluno também recebe o aviso dentro do app, no sino, ao abrir — e, se ele ativar as notificações no aparelho dele, o aviso aparece na tela do celular com o app aberto ou em segundo plano.</p></div>'+
     '<div class="warn" role="note"><strong>Limite honesto:</strong> sem um servidor de push, nada é enviado sozinho com o app totalmente fechado — nem WhatsApp, nem notificação no celular do aluno. O aviso espera no sino e aparece quando ele abre o app. O disparo 100% automático é pela <strong>API oficial do WhatsApp (Meta)</strong> com um servidor — ainda não está ligado.</div>'+
   '</section>';
+  html+=contratoAutomacoesCardHTML();
   html+='<h3 style="margin-bottom:12px">Para enviar hoje ('+fila.length+')</h3>';
   if(fila.length){
     html+='<div class="stack" style="margin-bottom:20px">'+fila.map(function(it){
@@ -12295,7 +12311,7 @@ var SEC_RECORD_OWNER={
   feedbacks:"studentId",loads:"studentId",meals:"studentId",
   bodyScans:"studentId",workoutLogs:"studentId",workoutStarts:"studentId",onlineSessions:"studentId",
   tafResults:"studentId",simResults:"userId",simSeen:"userId",pushTokens:"userId",
-  checkins:"studentId",exerciseDone:"studentId"
+  checkins:"studentId",exerciseDone:"studentId",contracts:"studentId"
 };
 var SEC_RECORD_KEYS=Object.keys(SEC_RECORD_OWNER);
 function secClone(v){return v==null?v:JSON.parse(JSON.stringify(v));}
@@ -12310,7 +12326,8 @@ function secEmptyDB(){
     charges:[],assessments:[],notifications:[],feedbacks:[],resets:[],
     loads:[],meals:[],bodyScans:[],workoutLogs:[],workoutStarts:[],onlineSessions:[],
     feedPosts:[],tafResults:[],simResults:[],simSeen:[],pushTokens:[],concursosExtra:[],
-    customExercises:[],customWorkoutModels:[],checkins:[],exerciseDone:[],
+    customExercises:[],customWorkoutModels:[],checkins:[],exerciseDone:[],contracts:[],
+    contractTemplate:null,
     engagement:{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""},
     automations:{settings:{},sent:{},studentNotices:{}},
     fiscal:{config:{},notas:[],despesas:[],receitas:[],pagamentos:[],
@@ -12344,6 +12361,8 @@ function normalizeDB(db){
     ["checklist","declaracaoChecklist"].forEach(function(k){
       if(db.fiscal[k]&&typeof db.fiscal[k]==="object")out.fiscal[k]=db.fiscal[k];});
   }
+  if(db.contractTemplate&&typeof db.contractTemplate==="object"&&!Array.isArray(db.contractTemplate))
+    out.contractTemplate=db.contractTemplate;
   out.users.forEach(function(u){delete u.pass;});
   return out;
 }
@@ -12476,6 +12495,7 @@ function secSplit(db,ctx,prevDocs){
       customExercises:secClone(db.customExercises||[]),
       concursosExtra:secClone(db.concursosExtra||[]),
       automationSettings:secClone((db.automations||{}).settings||{}),
+      contractTemplate:secClone(db.contractTemplate||prevShared.contractTemplate||null),
       engagement:secClone(db.engagement||{rankingOn:true,challenge:null,ranking:[],rankingMonth:"",rankingUpdatedAt:""}),
       teacherPublic:ctx.isMainTeacher
         ?{legacyId:ctx.legacyId,authUid:ctx.authUid,name:me.name||"",whats:me.whats||""}
@@ -12758,6 +12778,7 @@ function secAssemble(parts,ctx){
     db.customExercises=secClone(parts.shared.customExercises||[]);
     db.concursosExtra=secClone(parts.shared.concursosExtra||[]);
     if(parts.shared.engagement)db.engagement=secClone(parts.shared.engagement);
+    if(parts.shared.contractTemplate)db.contractTemplate=secClone(parts.shared.contractTemplate);
   }
   if(ctx.role!=="professor"){
     db.fiscal=secEmptyDB().fiscal;
@@ -14631,6 +14652,549 @@ initConcursosAuto();
 initDeepLinks();
 initInstallPrompt();
 boot();
+</script>
+<script>
+/* ================= contrato com assinatura digital =================
+   Professor envia pelo app (Alunos / Contratos / Automações), aluno lê,
+   confere nome e CPF, assina desenhando com o dedo (ou digitando o nome),
+   marca "Li e concordo" e confirma. O registro fica no documento do
+   próprio aluno no Firebase (records.contracts), com plano, valor, texto
+   e versão do contrato, imagem da assinatura, nome, CPF e data/hora do
+   aceite. É aceite eletrônico registrado no app — não é assinatura
+   ICP-Brasil/gov.br. Ao assinar plano mensal, a cobrança do mês entra no
+   Financeiro (vencimento dia 10) sem duplicar cobrança existente. */
+function contratoDefaults(){
+  return {version:1,updatedAt:"",contratado:"Alcance Edlopes",cidade:"Porto Alegre/RS",
+    vencimentoDia:10,reposicoes:2,avisoHoras:3,cancelamentoDias:15,atrasoDias:5,textoExtra:"",
+    plans:[
+      {key:"8",label:"8 aulas no mês (2x por semana)",aulas:8,valor:340},
+      {key:"10",label:"10 aulas no mês",aulas:10,valor:360},
+      {key:"12",label:"12 aulas no mês (3x por semana)",aulas:12,valor:400},
+      {key:"avulsa",label:"Aula avulsa",aulas:0,valor:70,avulsa:true}
+    ]};
+}
+function contratoTemplate(){
+  var d=contratoDefaults(), t=(DB.contractTemplate&&typeof DB.contractTemplate==="object")?DB.contractTemplate:{};
+  ["version","updatedAt","contratado","cidade","vencimentoDia","reposicoes","avisoHoras",
+   "cancelamentoDias","atrasoDias","textoExtra"].forEach(function(k){
+    if(t[k]!=null&&t[k]!=="")d[k]=t[k];
+  });
+  if(Array.isArray(t.plans)&&t.plans.length){
+    d.plans=t.plans.filter(function(p){return p&&p.key&&p.label;}).map(function(p){
+      return {key:String(p.key),label:String(p.label),aulas:Number(p.aulas)||0,
+        valor:Number(p.valor)||0,avulsa:!!p.avulsa};
+    });
+    if(!d.plans.length)d.plans=contratoDefaults().plans;
+  }
+  return d;
+}
+function contratoList(studentId){
+  return (DB.contracts||[]).filter(function(c){return c.studentId===studentId;})
+    .sort(function(a,b){return b.id-a.id;});
+}
+function contratoAtual(studentId){
+  var list=contratoList(studentId).filter(function(c){return c.status!=="substituido";});
+  return list[0]||null;
+}
+function contratoById(cid){
+  return (DB.contracts||[]).filter(function(c){return c.id===cid;})[0]||null;
+}
+function contratoStatusPill(c){
+  if(!c)return '<span class="pill">Não enviado</span>';
+  if(c.status==="assinado")return '<span class="pill green">Assinado em '+fmtDate(c.assinadoEm)+'</span>';
+  if(c.status==="aguardando")return '<span class="pill gold">Aguardando assinatura</span>';
+  return '<span class="pill">'+esc(c.status||"")+'</span>';
+}
+function contratoResumoProf(){
+  var ag=0,ass=0;
+  students().forEach(function(s){
+    var c=contratoAtual(s.id);
+    if(c&&c.status==="aguardando")ag++;
+    if(c&&c.status==="assinado")ass++;
+  });
+  return ass+" assinado(s) · "+ag+" aguardando · enviar e acompanhar a assinatura digital";
+}
+function contratoResumoAluno(){
+  var c=session?contratoAtual(session.id):null;
+  if(c&&c.status==="aguardando")return "Contrato aguardando sua assinatura";
+  if(c&&c.status==="assinado")return "Assinado em "+fmtDate(c.assinadoEm)+" · "+c.planLabel;
+  return "Nenhum contrato enviado ainda";
+}
+function contratoFmtCPF(v){
+  var d=onlyDigits(v);
+  if(d.length!==11)return v||"—";
+  return d.slice(0,3)+"."+d.slice(3,6)+"."+d.slice(6,9)+"-"+d.slice(9);
+}
+function contratoCPFValido(v){
+  var d=onlyDigits(v);
+  if(d.length!==11||/^(\d)\1{10}$/.test(d))return false;
+  function dig(base){
+    var soma=0;
+    for(var i=0;i<base.length;i++)soma+=Number(base[i])*(base.length+1-i);
+    var r=(soma*10)%11;return r===10?0:r;
+  }
+  return dig(d.slice(0,9))===Number(d[9])&&dig(d.slice(0,10))===Number(d[10]);
+}
+function contratoBuildText(terms,plan,aluno){
+  var planos=terms.plans.map(function(p){
+    var marca=p.key===plan.key?"[X]":"[ ]";
+    return marca+" "+p.label+" — "+money(p.valor)+(p.avulsa?" por aula, paga no dia":"/mês");
+  }).join("\n");
+  var linhas=[
+"CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE PERSONAL TRAINER — TEAM ELITE EDLOPES",
+"",
+"CONTRATADO: "+terms.contratado+", personal trainer, responsável pelo Team Elite Edlopes.",
+"CONTRATANTE (ALUNO): "+(aluno.nome||"______________________________"),
+"CPF: "+(aluno.cpf?contratoFmtCPF(aluno.cpf):"__________________")+
+  "   Telefone/WhatsApp: "+(aluno.whats||"__________________"),
+"E-mail: "+(aluno.email||"______________________________"),
+"",
+"1. DO OBJETO",
+"Prestação de serviços de acompanhamento de treinamento físico personalizado, presencial, com montagem de treino, acompanhamento durante as aulas e acesso ao aplicativo Team Elite Edlopes.",
+"",
+"2. DOS PLANOS E VALORES",
+"O aluno escolhe um dos planos mensais:",
+planos,
+"Plano contratado neste contrato: "+plan.label+" — "+money(plan.valor)+(plan.avulsa?" por aula":"/mês")+".",
+"",
+"3. DO PAGAMENTO",
+"3.1. O pagamento é mensal, referente ao mês de aulas contratado.",
+"3.2. O vencimento é sempre no dia "+terms.vencimentoDia+" de cada mês.",
+"3.3. O pagamento pode ser feito via Pix ou outro meio combinado entre as partes, com comprovante enviado ao contratado.",
+"3.4. Atraso superior a "+terms.atrasoDias+" ("+terms.atrasoDias+") dias corridos após o vencimento pode suspender as aulas até a regularização, sem prorrogação do plano.",
+"",
+"4. DAS FALTAS, AVISOS E REPOSIÇÕES",
+"4.1. Se o aluno não puder comparecer, deve avisar com mínimo de "+terms.avisoHoras+" ("+terms.avisoHoras+") horas de antecedência do horário da aula.",
+"4.2. Falta sem aviso dentro do prazo será considerada aula dada, sem direito a reposição.",
+"4.3. Faltas avisadas dentro do prazo podem ser repostas, no máximo de "+terms.reposicoes+" ("+terms.reposicoes+") reposições por mês, em horário combinado com o contratado, conforme disponibilidade de agenda.",
+"4.4. Reposições não utilizadas dentro do mês do plano não acumulam para o mês seguinte.",
+"4.5. Em caso de falta do contratado, a aula será reposta sem prejuízo ao aluno.",
+"",
+"5. DA VIGÊNCIA E CANCELAMENTO",
+"5.1. Este contrato vale a partir da assinatura e se renova mês a mês enquanto houver pagamento.",
+"5.2. Qualquer parte pode encerrar com aviso prévio de "+terms.cancelamentoDias+" ("+terms.cancelamentoDias+") dias. Aulas já pagas e não realizadas por motivo do contratado serão repostas ou abatidas proporcionalmente.",
+"",
+"6. DAS OBRIGAÇÕES DO ALUNO",
+"6.1. Informar condições de saúde, lesões, medicamentos e limitações antes do início e sempre que houver mudança.",
+"6.2. Chegar no horário combinado; atrasos não prorrogam o término da aula.",
+"6.3. Usar o aplicativo Team Elite Edlopes para acompanhar treino, presença e evolução.",
+"",
+"7. DAS OBRIGAÇÕES DO CONTRATADO",
+"7.1. Montar e ajustar o treino conforme objetivo e evolução do aluno.",
+"7.2. Acompanhar a execução dos exercícios durante as aulas presenciais.",
+"7.3. Manter sigilo das informações pessoais e de saúde do aluno.",
+"",
+"8. DISPOSIÇÕES FINAIS",
+"8.1. Resultados dependem também da frequência, alimentação e descanso do aluno; o contratado não garante resultado específico.",
+"8.2. Casos omissos serão resolvidos de comum acordo entre as partes."
+  ];
+  if(terms.textoExtra)linhas.push("","9. CONDIÇÕES ADICIONAIS",terms.textoExtra);
+  linhas.push("",terms.cidade+", na data da assinatura eletrônica registrada no aplicativo.",
+    "Versão do contrato: "+terms.version+".");
+  return linhas.join("\n");
+}
+function contratoDocHTML(c){
+  var sig="";
+  if(c.status==="assinado"){
+    sig='<div style="margin-top:22px;border-top:1px solid #ddd;padding-top:16px">'+
+      '<p><strong>Assinatura do aluno (aceite eletrônico no app)</strong></p>'+
+      (safePhotoSrc(c.assinaturaImg)
+        ?'<img class="contrato-sig-img" src="'+safePhotoSrc(c.assinaturaImg)+'" alt="Assinatura desenhada de '+esc(c.alunoNome||"aluno")+'">'
+        :'<p style="font-family:cursive;font-size:1.6rem;margin:8px 0">'+esc(c.assinaturaNome||c.alunoNome||"")+'</p>')+
+      '<p style="margin-top:8px">'+esc(c.alunoNome||"")+' · CPF '+esc(contratoFmtCPF(c.alunoCpf))+'<br>'+
+      'Assinado em '+esc(fmtDateTime(c.assinadoEm))+' · "Li e concordo" marcado pelo aluno no aplicativo Team Elite Edlopes.</p>'+
+      '<p style="margin-top:10px"><strong>Contratado:</strong> '+esc((c.terms&&c.terms.contratado)||"Alcance Edlopes")+' — Team Elite Edlopes</p></div>';
+  }
+  return '<div class="contrato-doc">'+esc(c.texto||"")+sig+'</div>';
+}
+function contratoPrintHTML(c){
+  return '<div style="font-family:Arial,Helvetica,sans-serif;color:#1c1c22;max-width:760px;margin:0 auto;padding:28px 24px;line-height:1.55">'+
+    '<div style="white-space:pre-wrap;word-break:break-word;font-size:14px">'+esc(c.texto||"")+'</div>'+
+    (c.status==="assinado"
+      ?'<div style="margin-top:26px;border-top:1px solid #ccc;padding-top:16px;font-size:14px">'+
+        '<p><strong>Assinatura do aluno (aceite eletrônico no app)</strong></p>'+
+        (safePhotoSrc(c.assinaturaImg)
+          ?'<img src="'+safePhotoSrc(c.assinaturaImg)+'" alt="Assinatura" style="max-width:320px;width:100%;height:auto">'
+          :'<p style="font-family:cursive;font-size:26px">'+esc(c.assinaturaNome||c.alunoNome||"")+'</p>')+
+        '<p>'+esc(c.alunoNome||"")+' · CPF '+esc(contratoFmtCPF(c.alunoCpf))+'<br>Assinado em '+
+        esc(fmtDateTime(c.assinadoEm))+' pelo aplicativo Team Elite Edlopes ("Li e concordo").</p>'+
+        '<p><strong>Contratado:</strong> '+esc((c.terms&&c.terms.contratado)||"Alcance Edlopes")+' — Team Elite Edlopes</p></div>'
+      :"")+
+    '<p style="margin-top:22px;font-size:12px;color:#555">Aceite eletrônico registrado no aplicativo Team Elite Edlopes. '+
+    'Para assinatura digital com validade jurídica reforçada (certificado ICP-Brasil), usar o assinador do gov.br.</p></div>';
+}
+function contratoShareText(c){
+  return "Contrato Team Elite Edlopes — "+(c.alunoNome||"aluno")+"\n"+
+    "Plano: "+c.planLabel+" · "+money(c.valor)+(c.avulsa?" por aula":"/mês")+"\n"+
+    (c.status==="assinado"
+      ?"Assinado no app em "+fmtDateTime(c.assinadoEm)+". Vencimento sempre dia "+((c.terms&&c.terms.vencimentoDia)||10)+"."
+      :"Aguardando assinatura no app. Abre o aplicativo Team Elite Edlopes, toca em \"Contrato aguardando sua assinatura\", lê e assina com o dedo.");
+}
+function contratoStudentBannerHTML(){
+  var c=contratoAtual(session.id);
+  if(c&&c.status==="aguardando")
+    return '<section class="card stack" style="margin-bottom:14px;border-color:rgba(224,170,78,.65)">'+
+      '<div class="row"><span class="pill gold">Contrato</span><div class="grow">'+
+      '<strong>Contrato aguardando sua assinatura</strong>'+
+      '<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+
+      ' · vencimento dia '+esc((c.terms&&c.terms.vencimentoDia)||10)+'. Leia e assine com o dedo, direto no app.</div></div></div>'+
+      '<button class="btn primary block" data-action="contrato-open-aluno">Ler e assinar o contrato</button></section>';
+  if(c&&c.status==="assinado")
+    return '<section class="card" style="margin-bottom:14px"><div class="row">'+
+      '<span class="pill green">Contrato assinado</span><div class="grow">'+
+      '<strong>'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+'</strong>'+
+      '<div class="muted small-text">Assinado em '+fmtDateTime(c.assinadoEm)+'</div></div>'+
+      '<button class="btn gold small" data-action="contrato-open-aluno">Ver contrato</button></div></section>';
+  return "";
+}
+function contratoStudentPanelHTML(u){
+  var c=contratoAtual(u.id);
+  return '<div class="row" style="margin-top:2px">'+contratoStatusPill(c)+
+    (c?'<span class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+'</span>':"")+'</div>'+
+    '<button class="btn gold block" type="button" data-action="contrato-send-open" data-id="'+u.id+'">'+
+    (c?(c.status==="assinado"?"Enviar novo contrato":"Reenviar contrato"):"Enviar contrato para assinar no app")+'</button>'+
+    (c?'<button class="btn block" type="button" data-action="contrato-view" data-id="'+c.id+'">Ver contrato '+
+      (c.status==="assinado"?"assinado":"enviado")+'</button>':"");
+}
+function contratoAutomacoesCardHTML(){
+  var ag=students().filter(function(s){
+    var c=contratoAtual(s.id);return c&&c.status==="aguardando";});
+  return '<section class="card stack" style="margin-bottom:14px">'+
+    '<div class="row"><span class="pill gold">Contratos</span><div class="grow">'+
+    '<strong>'+esc(contratoResumoProf())+'</strong>'+
+    '<div class="muted small-text">Envia o contrato direto pelo app e o aluno assina com o dedo na tela.'+
+    (ag.length?" Aguardando: "+esc(ag.map(function(s){return s.name;}).join(", "))+".":"")+'</div></div></div>'+
+    '<button class="btn gold block" data-action="contrato-open-prof">Abrir contratos</button></section>';
+}
+function viewContratosProf(){
+  var t=contratoTemplate();
+  var list=students().slice().sort(function(a,b){
+    return String(a.name).localeCompare(String(b.name),"pt-BR");});
+  var html=backHead("Contratos")+
+  '<p class="muted" style="margin-bottom:14px">Envie o contrato direto pelo app: o aluno recebe o aviso no sino e na tela inicial, lê, confere nome e CPF e <strong>assina desenhando com o dedo</strong>. Fica salvo no cadastro dele, com data e hora. Ao assinar plano mensal, a cobrança do mês entra no Financeiro (vencimento dia '+t.vencimentoDia+'), sem duplicar cobrança existente.</p>'+
+  '<div class="warn" role="note" style="margin-bottom:14px"><strong>Limite honesto:</strong> é aceite eletrônico registrado no app (assinatura desenhada + nome, CPF, data e hora). Para assinatura digital com validade jurídica reforçada, o caminho é o assinador do gov.br / certificado ICP-Brasil.</div>';
+  if(!list.length)
+    html+='<div class="empty"><strong>Nenhum aluno cadastrado</strong>Cadastre o aluno para enviar o contrato.</div>';
+  else html+='<div class="stack">'+list.map(function(s){
+    var c=contratoAtual(s.id);
+    return '<section class="card stack"><div class="row">'+
+      '<span class="feed-avatar" aria-hidden="true">'+esc(String(s.name||"?").trim().charAt(0).toUpperCase()||"?")+'</span>'+
+      '<div class="grow"><strong>'+esc(s.name)+'</strong>'+
+      '<div class="muted small-text">'+esc(s.email)+(s.whats?" · "+esc(s.whats):"")+(s.cpf?" · CPF "+esc(contratoFmtCPF(s.cpf)):" · sem CPF")+'</div></div>'+
+      contratoStatusPill(c)+'</div>'+
+      (c?'<div class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+
+        ' · enviado em '+fmtDateTime(c.enviadoEm)+
+        (c.status==="assinado"?' · assinado em '+fmtDateTime(c.assinadoEm):"")+'</div>':"")+
+      '<div class="row">'+
+      '<button class="btn gold small" data-action="contrato-send-open" data-id="'+s.id+'">'+
+        (c?(c.status==="assinado"?"Enviar novo contrato":"Reenviar contrato"):"Enviar contrato")+'</button>'+
+      (c?'<button class="btn small" data-action="contrato-view" data-id="'+c.id+'">Ver contrato</button>':"")+
+      (c&&c.status==="assinado"
+        ?'<button class="btn small" data-action="contrato-print" data-id="'+c.id+'">Imprimir / PDF</button>'+
+         '<button class="btn small" data-action="contrato-download" data-id="'+c.id+'">Baixar</button>':"")+
+      (c&&s.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+
+        whatsLink(s.whats,contratoShareText(c))+'">'+
+        (c.status==="aguardando"?"Cobrar assinatura no WhatsApp":"Mandar resumo no WhatsApp")+'</a>':"")+
+      '</div></section>';
+  }).join("")+'</div>';
+  var planVal=function(k){var p=t.plans.filter(function(x){return x.key===k;})[0];return p?p.valor:"";};
+  html+='<form id="form-contrato-template" class="card stack" style="margin-top:18px">'+
+    '<div><h3>Valores e regras padrão</h3>'+
+    '<p class="muted small-text" style="margin-top:4px">Vale para os <strong>próximos envios</strong> (versão '+(Number(t.version)||1)+
+    (t.updatedAt?', atualizada em '+fmtDateTime(t.updatedAt):"")+'). Contrato já assinado não muda.</p></div>'+
+    '<div class="grid2">'+
+    '<label>8 aulas/mês (R$)<input name="valor8" type="number" min="0" step="0.01" inputmode="decimal" value="'+planVal("8")+'"></label>'+
+    '<label>10 aulas/mês (R$)<input name="valor10" type="number" min="0" step="0.01" inputmode="decimal" value="'+planVal("10")+'"></label>'+
+    '<label>12 aulas/mês (R$)<input name="valor12" type="number" min="0" step="0.01" inputmode="decimal" value="'+planVal("12")+'"></label>'+
+    '<label>Aula avulsa (R$)<input name="valorAvulsa" type="number" min="0" step="0.01" inputmode="decimal" value="'+planVal("avulsa")+'"></label>'+
+    '<label>Vencimento (dia)<input name="vencimentoDia" type="number" min="1" max="28" value="'+t.vencimentoDia+'"></label>'+
+    '<label>Reposições por mês<input name="reposicoes" type="number" min="0" max="10" value="'+t.reposicoes+'"></label>'+
+    '<label>Aviso de falta (horas)<input name="avisoHoras" type="number" min="0" max="72" value="'+t.avisoHoras+'"></label>'+
+    '<label>Cancelamento (dias de aviso)<input name="cancelamentoDias" type="number" min="0" max="90" value="'+t.cancelamentoDias+'"></label>'+
+    '<label>Nome do contratado<input name="contratado" value="'+esc(t.contratado)+'"></label>'+
+    '<label>Cidade/UF<input name="cidade" value="'+esc(t.cidade)+'"></label></div>'+
+    '<label>Condição adicional (opcional)<textarea name="textoExtra" rows="3" placeholder="Ex.: horário fixo seg/qua às 18h.">'+esc(t.textoExtra||"")+'</textarea></label>'+
+    '<button class="btn primary block" type="submit">Salvar valores e regras</button></form>';
+  return html;
+}
+function contratoSendModal(studentId){
+  var u=userById(studentId); if(!u||u.role!=="aluno")return;
+  var t=contratoTemplate(), atual=contratoAtual(u.id);
+  openModal('<form id="form-contrato-send" data-id="'+u.id+'" class="stack">'+
+    '<div><h2>Enviar contrato</h2><p class="muted" style="margin-top:4px">'+esc(u.name)+
+    ' recebe o aviso no sino e na tela inicial e assina com o dedo, direto no app.'+
+    (atual&&atual.status==="assinado"?' O contrato assinado atual continua valendo até ele assinar o novo.':"")+'</p></div>'+
+    '<div class="stack" role="radiogroup" aria-label="Plano do contrato">'+
+    t.plans.map(function(p,i){
+      return '<label class="contrato-plan"><input type="radio" name="planKey" value="'+esc(p.key)+'"'+
+        (i===0?" checked":"")+'><span class="grow"><strong>'+esc(p.label)+'</strong>'+
+        '<span class="muted small-text" style="display:block">'+money(p.valor)+
+        (p.avulsa?" por aula, paga no dia":"/mês · vencimento dia "+t.vencimentoDia)+'</span></span></label>';
+    }).join("")+'</div>'+
+    '<label>Nome completo do aluno<input name="nome" required value="'+esc(u.name)+'"></label>'+
+    '<div class="grid2"><label>CPF<input name="cpf" inputmode="numeric" value="'+esc(u.cpf||"")+'" placeholder="000.000.000-00"></label>'+
+    '<label>WhatsApp<input name="whats" inputmode="tel" value="'+esc(u.whats||"")+'" placeholder="(51) 99999-9999"></label></div>'+
+    '<p class="muted small-text">Confira nome, CPF e telefone. O aluno confirma (e pode corrigir) na hora de assinar.</p>'+
+    '<button class="btn primary block" type="submit">Enviar para assinar no app</button>'+
+    '<button class="btn block" type="button" data-action="close-modal">Cancelar</button></form>');
+}
+function viewContratoAluno(){
+  var c=contratoAtual(session.id);
+  var html=backHead("Meu contrato");
+  if(!c)
+    return html+'<div class="empty"><strong>Nenhum contrato enviado ainda</strong>Quando o professor enviar, ele aparece aqui e na tela inicial para você ler e assinar.</div>';
+  if(c.status==="assinado"){
+    return html+'<section class="card stack" style="margin-bottom:14px">'+
+      '<div class="row"><span class="pill green">Assinado</span><div class="grow">'+
+      '<strong>'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+'</strong>'+
+      '<div class="muted small-text">Assinado em '+fmtDateTime(c.assinadoEm)+' · vencimento dia '+
+      esc((c.terms&&c.terms.vencimentoDia)||10)+'</div></div></div>'+
+      '<div class="row"><button class="btn gold small" data-action="contrato-print" data-id="'+c.id+'">Imprimir / salvar PDF</button>'+
+      '<button class="btn small" data-action="contrato-download" data-id="'+c.id+'">Baixar contrato</button>'+
+      '<a class="btn whats small" target="_blank" rel="noopener" href="'+
+        whatsLink(PROF_WHATS,contratoShareText(c))+'">Mandar resumo no WhatsApp</a></div></section>'+
+      contratoDocHTML(c);
+  }
+  var anterior=contratoList(session.id).filter(function(x){return x.status==="assinado";})[0];
+  return html+
+  '<div class="warn" role="note" style="margin-bottom:14px"><strong>Contrato aguardando sua assinatura.</strong> '+
+  'Leia com calma, confira seu nome e CPF, assine desenhando com o dedo e toque em confirmar.'+
+  (anterior?' Seu contrato anterior, assinado em '+fmtDate(anterior.assinadoEm)+', continua valendo até você assinar este.':"")+'</div>'+
+  contratoDocHTML(c)+
+  '<form id="form-contrato-sign" data-id="'+c.id+'" class="card stack" style="margin-top:14px">'+
+    '<h3>Assinar</h3>'+
+    '<label>Nome completo<input name="nome" required value="'+esc(c.alunoNome||session.name)+'"></label>'+
+    '<label>CPF<input name="cpf" required inputmode="numeric" value="'+esc(c.alunoCpf||session.cpf||"")+'" placeholder="000.000.000-00"></label>'+
+    '<div><strong>Assine desenhando com o dedo</strong>'+
+    '<p class="muted small-text" style="margin:4px 0 8px">Desenhe sua assinatura no quadro branco. Errou? Toque em limpar e faça de novo.</p>'+
+    '<canvas id="contrato-sig-canvas" aria-label="Quadro para desenhar a assinatura"></canvas>'+
+    '<button class="btn small" type="button" data-action="contrato-sig-clear" style="margin-top:8px">Limpar assinatura</button></div>'+
+    '<label>Ou digite seu nome como assinatura<input name="assinaturaNome" placeholder="Seu nome completo"></label>'+
+    '<label class="check-line"><input type="checkbox" name="aceite" required>'+
+    '<span>Li e concordo com o contrato acima ('+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+').</span></label>'+
+    '<p class="muted small-text">Fica registrado no app: plano, valor, texto do contrato, sua assinatura, nome, CPF e data/hora do aceite. É aceite eletrônico no aplicativo — para assinatura com certificado ICP-Brasil, o caminho é o assinador do gov.br.</p>'+
+    '<button class="btn primary block" type="submit">Confirmar assinatura</button></form>';
+}
+function contratoInitCanvas(){
+  var cv=$("#contrato-sig-canvas");
+  if(!cv||cv.dataset.init)return;
+  cv.dataset.init="1";
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  var w=cv.clientWidth||320;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(190*dpr);
+  var ctx=cv.getContext("2d");
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle="#1c1c22"; ctx.lineWidth=2.4*dpr; ctx.lineCap="round"; ctx.lineJoin="round";
+  if(ui._sigData){
+    var img=new Image();
+    img.onload=function(){ctx.drawImage(img,0,0,cv.width,cv.height);};
+    img.src=ui._sigData;
+  }
+  var drawing=false,last=null;
+  function pos(ev){
+    var r=cv.getBoundingClientRect();
+    return {x:(ev.clientX-r.left)*(cv.width/r.width),
+            y:(ev.clientY-r.top)*(cv.height/r.height)};
+  }
+  cv.addEventListener("pointerdown",function(ev){
+    ev.preventDefault(); drawing=true; last=pos(ev);
+    try{cv.setPointerCapture(ev.pointerId);}catch(e){}
+    ctx.beginPath(); ctx.moveTo(last.x,last.y);
+    ctx.lineTo(last.x+0.1,last.y+0.1); ctx.stroke();
+  });
+  cv.addEventListener("pointermove",function(ev){
+    if(!drawing)return;
+    ev.preventDefault();
+    var p=pos(ev);
+    ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke();
+    last=p;
+  });
+  function end(ev){
+    if(!drawing)return;
+    drawing=false;
+    /* reduz para caber no documento do aluno no Firebase */
+    var out=document.createElement("canvas");
+    var ow=Math.min(560,cv.width);
+    out.width=ow; out.height=Math.round(cv.height*ow/cv.width);
+    var octx=out.getContext("2d");
+    octx.fillStyle="#fff"; octx.fillRect(0,0,out.width,out.height);
+    octx.drawImage(cv,0,0,out.width,out.height);
+    ui._sigData=out.toDataURL("image/png");
+  }
+  cv.addEventListener("pointerup",end);
+  cv.addEventListener("pointercancel",end);
+}
+function contratoChargeOnSign(c){
+  if(c.avulsa)return null;
+  var due=nextDueISO();
+  var existente=DB.charges.filter(function(ch){
+    return ch.studentId===c.studentId&&!ch.paidDate&&
+      String(ch.due||"").slice(0,7)===due.slice(0,7);
+  })[0];
+  if(existente){c.chargeId=existente.id;return existente;}
+  var charge={id:id(),studentId:c.studentId,planId:null,
+    desc:"Plano "+c.planLabel+" · contrato assinado",
+    baseAmount:c.valor,discountType:"percent",discountValue:0,discountAmount:0,
+    amount:Math.round(Number(c.valor)*100)/100,due:due,dueDay:DUE_DAY,
+    graceDays:GRACE_DAYS,interestRate:0,paidDate:null,paidAmount:null,contractId:c.id};
+  DB.charges.unshift(charge);
+  c.chargeId=charge.id;
+  return charge;
+}
+document.addEventListener("click",function(ev){
+  var el=ev.target.closest("[data-action]"); if(!el)return;
+  var a=el.getAttribute("data-action"), idv=Number(el.getAttribute("data-id"));
+  if(a==="contrato-open-prof"){
+    if(!session||session.role!=="professor")return;
+    ui.tab="mais";ui.maisView="contratos";ui.scrollTop=true;closeModal();renderApp();return;
+  }
+  if(a==="contrato-open-aluno"){
+    if(!session||session.role!=="aluno")return;
+    ui.tab="mais";ui.maisView="contrato";ui.scrollTop=true;renderApp();return;
+  }
+  if(a==="contrato-send-open"){
+    if(!session||session.role!=="professor")return;
+    contratoSendModal(idv);return;
+  }
+  if(a==="contrato-view"){
+    var c=contratoById(idv); if(!c)return;
+    var dono=userById(c.studentId);
+    openModal('<div class="stack"><div class="row"><h2 class="grow">Contrato — '+esc(dono?dono.name:(c.alunoNome||"aluno"))+'</h2>'+
+      contratoStatusPill(c)+'</div>'+
+      '<p class="muted small-text">'+esc(c.planLabel)+' · '+money(c.valor)+(c.avulsa?" por aula":"/mês")+
+      ' · enviado em '+fmtDateTime(c.enviadoEm)+
+      (c.status==="assinado"?' · assinado em '+fmtDateTime(c.assinadoEm):"")+'</p>'+
+      contratoDocHTML(c)+
+      '<div class="row"><button class="btn gold small" data-action="contrato-print" data-id="'+c.id+'">Imprimir / PDF</button>'+
+      '<button class="btn small" data-action="contrato-download" data-id="'+c.id+'">Baixar</button>'+
+      (dono&&dono.whats?'<a class="btn whats small" target="_blank" rel="noopener" href="'+
+        whatsLink(dono.whats,contratoShareText(c))+'">WhatsApp do aluno</a>':"")+'</div>'+
+      '<button class="btn block" data-action="close-modal">Fechar</button></div>');
+    return;
+  }
+  if(a==="contrato-print"){
+    var cp=contratoById(idv); if(!cp)return;
+    fiscalPrint(contratoPrintHTML(cp),"contrato de "+(cp.alunoNome||"aluno"));
+    return;
+  }
+  if(a==="contrato-download"){
+    var cd=contratoById(idv); if(!cd)return;
+    var nome="contrato-"+String(cd.alunoNome||"aluno").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").toLowerCase()+".html";
+    fiscalDownload(nome,"<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"+
+      "<title>Contrato Team Elite Edlopes — "+esc(cd.alunoNome||"aluno")+"</title></head><body>"+
+      contratoPrintHTML(cd)+"</body></html>","text/html;charset=utf-8");
+    toast("Contrato baixado. Abra o arquivo para imprimir ou salvar em PDF.");
+    return;
+  }
+  if(a==="contrato-sig-clear"){
+    ui._sigData=null;
+    var cv=$("#contrato-sig-canvas");
+    if(cv){var ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);}
+    return;
+  }
+});
+document.addEventListener("submit",function(ev){
+  var form=ev.target;
+  function val(name){var f=form.elements[name];return f?String(f.value||"").trim():"";}
+  if(form.id==="form-contrato-send"){
+    ev.preventDefault();
+    if(!session||session.role!=="professor")return;
+    var u=userById(Number(form.getAttribute("data-id")));
+    if(!u||u.role!=="aluno")return;
+    var t=contratoTemplate();
+    var plan=t.plans.filter(function(p){return p.key===val("planKey");})[0]||t.plans[0];
+    var nome=val("nome")||u.name, cpf=onlyDigits(val("cpf")), whats=val("whats");
+    if(cpf&&!contratoCPFValido(cpf)){toast("Confira o CPF: os números não fecham.");return;}
+    u.name=nome; if(cpf)u.cpf=cpf; if(whats)u.whats=whats;
+    (DB.contracts||[]).forEach(function(c){
+      if(c.studentId===u.id&&c.status==="aguardando")c.status="substituido";
+    });
+    if(!Array.isArray(DB.contracts))DB.contracts=[];
+    var terms=JSON.parse(JSON.stringify(t));
+    var contrato={id:id(),studentId:u.id,status:"aguardando",
+      planKey:plan.key,planLabel:plan.label,aulas:plan.aulas,valor:plan.valor,
+      avulsa:!!plan.avulsa,versao:t.version,terms:terms,
+      alunoNome:nome,alunoCpf:cpf,alunoWhats:whats||u.whats||"",alunoEmail:u.email||"",
+      enviadoEm:new Date().toISOString(),enviadoPor:session.id,
+      assinaturaImg:null,assinaturaNome:"",assinadoEm:null,aceite:false,chargeId:null};
+    contrato.texto=contratoBuildText(terms,plan,
+      {nome:nome,cpf:cpf,whats:contrato.alunoWhats,email:u.email});
+    DB.contracts.unshift(contrato);
+    notify(u.id,"Contrato aguardando sua assinatura",
+      plan.label+" · "+money(plan.valor)+(plan.avulsa?" por aula":"/mês")+
+      ". Abre o app, lê o contrato e assina com o dedo na tela inicial.");
+    closeModal();
+    toast("Contrato enviado para "+nome.split(" ")[0]+". Ele recebe o aviso no sino e na tela inicial.");
+    renderApp();
+    return;
+  }
+  if(form.id==="form-contrato-sign"){
+    ev.preventDefault();
+    if(!session||session.role!=="aluno")return;
+    var c=contratoById(Number(form.getAttribute("data-id")));
+    if(!c||c.studentId!==session.id||c.status!=="aguardando")return;
+    var nomeS=val("nome"), cpfS=onlyDigits(val("cpf")), dig=val("assinaturaNome");
+    if(nomeS.length<5){toast("Confira seu nome completo.");return;}
+    if(!contratoCPFValido(cpfS)){toast("Confira o CPF: os números não fecham.");return;}
+    if(!ui._sigData&&dig.length<5){
+      toast("Assine desenhando com o dedo no quadro branco, ou digite seu nome como assinatura.");return;
+    }
+    if(!form.elements.aceite||!form.elements.aceite.checked){
+      toast("Marque \"Li e concordo\" para assinar.");return;
+    }
+    c.alunoNome=nomeS; c.alunoCpf=cpfS;
+    c.assinaturaImg=ui._sigData||null;
+    c.assinaturaNome=dig||nomeS;
+    c.aceite=true; c.status="assinado"; c.assinadoEm=new Date().toISOString();
+    c.texto=contratoBuildText(c.terms,
+      {key:c.planKey,label:c.planLabel,valor:c.valor,avulsa:c.avulsa},
+      {nome:nomeS,cpf:cpfS,whats:c.alunoWhats||session.whats,email:session.email});
+    var me=userById(session.id);
+    if(me){me.name=nomeS;me.cpf=cpfS;}
+    session.name=nomeS; session.cpf=cpfS;
+    var charge=contratoChargeOnSign(c);
+    var profId=session.teacherId||(teachers().length?teachers()[0].id:null);
+    if(profId)notify(profId,"Contrato assinado",
+      nomeS+" assinou o contrato ("+c.planLabel+" · "+money(c.valor)+
+      (c.avulsa?" por aula":"/mês")+").");
+    ui._sigData=null;
+    toast("Contrato assinado. Obrigado, "+nomeS.split(" ")[0]+"!"+
+      (charge?" Mensalidade de "+money(charge.amount)+" vence "+fmtDate(charge.due)+" (dia 10).":
+        c.avulsa?" Aula avulsa paga no dia.":""));
+    ui.scrollTop=true;
+    renderApp();
+    return;
+  }
+  if(form.id==="form-contrato-template"){
+    ev.preventDefault();
+    if(!session||session.role!=="professor")return;
+    var t2=contratoTemplate();
+    function num(name,fallback){
+      var v=Number(String(val(name)).replace(",","."));
+      return isFinite(v)&&v>=0?v:fallback;
+    }
+    var valores={"8":num("valor8",340),"10":num("valor10",360),
+      "12":num("valor12",400),"avulsa":num("valorAvulsa",70)};
+    t2.plans=t2.plans.map(function(p){
+      if(valores[p.key]!=null)p.valor=valores[p.key];
+      return p;
+    });
+    t2.vencimentoDia=Math.min(28,Math.max(1,Math.round(num("vencimentoDia",10))));
+    t2.reposicoes=Math.round(num("reposicoes",2));
+    t2.avisoHoras=num("avisoHoras",3);
+    t2.cancelamentoDias=Math.round(num("cancelamentoDias",15));
+    t2.contratado=val("contratado")||t2.contratado;
+    t2.cidade=val("cidade")||t2.cidade;
+    t2.textoExtra=val("textoExtra");
+    t2.version=(Number(t2.version)||1)+1;
+    t2.updatedAt=new Date().toISOString();
+    DB.contractTemplate=t2;
+    toast("Valores e regras salvos (versão "+t2.version+"). Valem para os próximos envios; contrato assinado não muda.");
+    renderApp();
+    return;
+  }
+});
 </script>
 </body>
 </html>
