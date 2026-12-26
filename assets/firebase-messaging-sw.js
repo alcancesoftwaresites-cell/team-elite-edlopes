@@ -1,5 +1,5 @@
 /* Team Elite Edlopes — service worker do app (atualização + push)
-   Versão 2026.12.26.5 — manter igual ao APP_VERSION do index.html e ao
+   Versão 2026.12.26.6 — manter igual ao APP_VERSION do index.html e ao
    version.json. A cada publicação nova, subir os três juntos.
 
    Este mesmo arquivo é publicado com dois nomes na raiz do site:
@@ -14,7 +14,7 @@
    na próxima abertura com internet. O cache só entra se estiver sem
    internet. skipWaiting + clients.claim fazem a versão nova assumir
    na hora, e o app mostra "Nova versão — toque para atualizar". */
-var APP_VERSION = "2026.12.26.5";
+var APP_VERSION = "2026.12.26.6";
 var CACHE_NAME = "team-elite-" + APP_VERSION;
 
 function appBase() {
